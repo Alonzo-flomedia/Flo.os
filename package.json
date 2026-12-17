@@ -1,0 +1,11 @@
+{
+  "name": "flo-os",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "npm run dev -w @flo-os/console",
+    "build": "npm run build -w @flo-os/console",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": { "node": ">=20" }
+}
