@@ -1,0 +1,11 @@
+# Never upload local secrets, build output or dependencies to Vercel.
+.env
+.env.*
+!.env.example
+**/.env.local
+node_modules
+**/node_modules
+**/.next
+.vercel
+tests
+docs

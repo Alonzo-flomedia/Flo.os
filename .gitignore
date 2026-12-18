@@ -16,3 +16,5 @@ exports/
 **/raw_client_data/
 
 .DS_Store
+# Vercel link (local only)
+.vercel
