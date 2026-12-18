@@ -10,7 +10,7 @@ import { parse, type HTMLElement } from "node-html-parser";
  * facts and issues per page. Fetches only public addresses (SSRF guard on every hop).
  */
 
-const UA = "FLO.OS-SiteAudit/1.0 (+https://flo-os-mu.vercel.app)";
+const UA = "FLO.OS-SiteAudit/1.0 (+https://app.flomediamarketing.com)";
 const SKIP_EXT = /\.(pdf|jpe?g|png|gif|webp|svg|ico|zip|mp4|mov|mp3|css|js|xml|json|txt|docx?|xlsx?)$/i;
 const MAX_BYTES = 2_000_000;
 
