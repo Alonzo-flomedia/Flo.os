@@ -53,11 +53,37 @@ export interface SyncRun {
 export const MODULES = [
   { key: "overview", label: "Overview", released: true },
   { key: "paid-media", label: "Paid media", released: false },
-  { key: "analytics", label: "Analytics / lead ledger", released: false },
+  { key: "analytics", label: "Lead ledger", released: true },
   { key: "seo", label: "SEO / website", released: true },
   { key: "funnel", label: "Lead funnel", released: false },
   { key: "reputation", label: "Reputation", released: false },
   { key: "reports", label: "Reports", released: false },
   { key: "approvals", label: "Approvals", released: false },
-  { key: "integrations", label: "Integrations / settings", released: true },
+  { key: "integrations", label: "Integrations", released: true },
+  { key: "settings", label: "Settings & team", released: true },
 ] as const;
+
+export const LEAD_STATUSES = ["new", "contacted", "booked", "quoted", "won", "lost", "spam"] as const;
+export type LeadStatus = (typeof LEAD_STATUSES)[number];
+
+export const LEAD_SOURCES = [
+  "google_ads", "google_organic", "google_maps", "meta_ads", "referral",
+  "website", "phone", "repeat_customer", "other",
+] as const;
+export type LeadSource = (typeof LEAD_SOURCES)[number];
+
+export interface Lead {
+  id: string;
+  client_id: string;
+  received_at: string;
+  source: LeadSource;
+  contact_name: string | null;
+  phone: string | null;
+  email: string | null;
+  service: string | null;
+  zip: string | null;
+  notes: string | null;
+  status: LeadStatus;
+  job_value: number | null;
+  won_at: string | null;
+}

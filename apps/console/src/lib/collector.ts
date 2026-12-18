@@ -1,0 +1,61 @@
+import "server-only";
+import { createClient as createAnon } from "@supabase/supabase-js";
+import { unseal } from "./crypto";
+import {
+  accessToken, analyticsDaily, analyticsTop, daysAgo, searchDaily, searchTop, type GoogleProvider,
+} from "./google";
+
+/** Server-held scheduler secret. Only server code (cron route, checked server actions) uses it. */
+export function schedulerSecret(): string {
+  const s = process.env.CRON_SECRET ?? "";
+  if (s.length < 32) throw new Error("CRON_SECRET is not configured");
+  return s;
+}
+
+/** Public-key client with no user session: every call it makes needs the scheduler secret. */
+export const schedulerDb = () =>
+  createAnon(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+export type CollectTarget = {
+  connection_id: string; provider: GoogleProvider; external_account_id: string;
+  ciphertext: string; has_history: boolean;
+};
+
+/**
+ * Pulls daily history + the 28-day top list for one connection and stores it.
+ * First run backfills 90 days; later runs re-pull the last 7 (Search Console revises recent days).
+ */
+export async function collect(t: CollectTarget): Promise<number> {
+  const db = schedulerDb();
+  const secret = schedulerSecret();
+  try {
+    const token = await accessToken(unseal(t.ciphertext));
+    // Search Console lags ~2-3 days; GA4 is complete through yesterday.
+    const end = t.provider === "search_console" ? daysAgo(2) : daysAgo(1);
+    const start = daysAgo(t.has_history ? 9 : 92);
+    const topStart = t.provider === "search_console" ? daysAgo(29) : daysAgo(28);
+    const [days, top] = t.provider === "search_console"
+      ? await Promise.all([searchDaily(token, t.external_account_id, start, end),
+                           searchTop(token, t.external_account_id, topStart, end)])
+      : await Promise.all([analyticsDaily(token, t.external_account_id, start, end),
+                           analyticsTop(token, t.external_account_id, topStart, end)]);
+    const { data, error } = await db.rpc("store_google_snapshot", {
+      p_connection: t.connection_id, p_days: days, p_top: top,
+      p_period_start: topStart, p_period_end: end, p_secret: secret,
+    });
+    if (error) throw new Error(`store failed: ${error.message}`);
+    return Number(data ?? 0);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "collection failed";
+    await db.rpc("record_google_failure", { p_connection: t.connection_id, p_error: message, p_secret: secret });
+    throw e;
+  }
+}
+
+export async function scheduledTargets(): Promise<CollectTarget[]> {
+  const { data, error } = await schedulerDb().rpc("scheduler_google_connections", { p_secret: schedulerSecret() });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as CollectTarget[];
+}

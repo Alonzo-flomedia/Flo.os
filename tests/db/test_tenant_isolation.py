@@ -123,3 +123,14 @@ def test_authenticated_cannot_write_sync_runs(conn):
             "insert into public.sync_runs (client_id, connection_id, idempotency_key) values (%s, %s, 'k')",
             (CLIENT_A, CONN_A),
         )
+
+
+@pytest.mark.parametrize("user,expected", [
+    (ADMIN, True), (OPERATOR_A, True), (OWNER_A, False), (OPERATOR_B, False), (OUTSIDER, False),
+])
+def test_access_helpers_are_strict_booleans(conn, user, expected):
+    """Never NULL: PL/pgSQL `if not helper()` must deny non-members."""
+    act_as(conn, user)
+    got = rows(conn, "select app.can_operate_client(%s), app.can_view_client(%s)", (CLIENT_A, CLIENT_A))[0]
+    assert got[0] is expected
+    assert got[1] is not None

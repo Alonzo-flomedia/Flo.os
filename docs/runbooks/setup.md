@@ -61,3 +61,13 @@ npm run dev                                # http://localhost:3000
    - `TOKEN_ENCRYPTION_KEY`: 32 random bytes, base64 (`openssl rand -base64 32`). Rotating it
      invalidates stored tokens; everyone reconnects.
 6. Apply `db/migrations/20261218000100_oauth_connections.sql` in the Supabase SQL Editor, then redeploy.
+
+## Nightly Google snapshots and email sign-in
+1. Apply `db/migrations/20261218000200_settings_invites_leads_snapshots.sql` in the Supabase SQL Editor.
+2. Scheduler secret: generate 32+ random bytes, set it as `CRON_SECRET` (Vercel, Production, Sensitive;
+   and `apps/console/.env.local`), then store **only its SHA-256** in the database:
+   `insert into app.scheduler_secret (id, secret_sha256) values (true, '<sha256 hex>') on conflict (id) do update set secret_sha256 = excluded.secret_sha256;`
+3. Supabase → Authentication → URL Configuration: Site URL `https://flo-os-mu.vercel.app`; add
+   redirect URLs `https://flo-os-mu.vercel.app/auth/callback` and `http://localhost:3000/auth/callback`.
+4. Supabase's built-in email sender is rate-limited (a few emails per hour). Before inviting many
+   clients, set up custom SMTP (Authentication → Emails).

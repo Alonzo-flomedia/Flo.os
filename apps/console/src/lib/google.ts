@@ -147,3 +147,52 @@ export async function analyticsSummary(token: string, property: string): Promise
     top: (top.rows ?? []).map((r) => ({ key: r.dimensionValues?.[0]?.value ?? "", sessions: Number(r.metricValues[0]?.value ?? 0) })),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Daily history (stored by the scheduler; the SEO page reads the stored copy).
+// ---------------------------------------------------------------------------
+export type DayRow = Record<string, string | number | null> & { day: string };
+export type TopItem = { key: string; clicks?: number; impressions?: number; sessions?: number };
+
+export async function searchDaily(token: string, siteUrl: string, start: string, end: string): Promise<DayRow[]> {
+  const url = `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`;
+  const r = await call<{ rows?: { keys?: string[]; clicks: number; impressions: number; position: number }[] }>(
+    url, token, { startDate: start, endDate: end, dimensions: ["date"], rowLimit: 1000 });
+  return (r.rows ?? []).map((x) => ({
+    day: x.keys?.[0] ?? "", clicks: Math.round(x.clicks), impressions: Math.round(x.impressions),
+    position: Number(x.position.toFixed(2)),
+  }));
+}
+
+export async function searchTop(token: string, siteUrl: string, start: string, end: string): Promise<TopItem[]> {
+  const url = `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`;
+  const r = await call<{ rows?: { keys?: string[]; clicks: number; impressions: number }[] }>(
+    url, token, { startDate: start, endDate: end, dimensions: ["query"], rowLimit: 10 });
+  return (r.rows ?? []).map((x) => ({ key: x.keys?.[0] ?? "", clicks: x.clicks, impressions: x.impressions }));
+}
+
+const gaDay = (v: string) => `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`;
+
+export async function analyticsDaily(token: string, property: string, start: string, end: string): Promise<DayRow[]> {
+  type R = { rows?: { dimensionValues: { value: string }[]; metricValues: { value: string }[] }[] };
+  const r = await call<R>(`https://analyticsdata.googleapis.com/v1beta/${property}:runReport`, token, {
+    dateRanges: [{ startDate: start, endDate: end }], dimensions: [{ name: "date" }],
+    metrics: [{ name: "sessions" }, { name: "totalUsers" }, { name: "keyEvents" }], limit: 1000,
+  });
+  return (r.rows ?? []).map((x) => ({
+    day: gaDay(x.dimensionValues[0].value), sessions: Number(x.metricValues[0].value),
+    users: Number(x.metricValues[1].value), key_events: Number(x.metricValues[2].value),
+  }));
+}
+
+export async function analyticsTop(token: string, property: string, start: string, end: string): Promise<TopItem[]> {
+  type R = { rows?: { dimensionValues: { value: string }[]; metricValues: { value: string }[] }[] };
+  const r = await call<R>(`https://analyticsdata.googleapis.com/v1beta/${property}:runReport`, token, {
+    dateRanges: [{ startDate: start, endDate: end }], dimensions: [{ name: "pagePath" }],
+    metrics: [{ name: "sessions" }], orderBys: [{ metric: { metricName: "sessions" }, desc: true }], limit: 10,
+  });
+  return (r.rows ?? []).map((x) => ({ key: x.dimensionValues[0].value, sessions: Number(x.metricValues[0].value) }));
+}
+
+export const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+export const daysAgo = (n: number) => isoDay(new Date(Date.now() - n * 864e5));
