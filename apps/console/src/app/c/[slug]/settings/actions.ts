@@ -12,12 +12,15 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
   const budgetRaw = String(form.get("budget") ?? "").replace(/[$,\s]/g, "");
   const budget = budgetRaw === "" ? null : Number(budgetRaw);
   if (budget !== null && (!Number.isFinite(budget) || budget < 0)) return { error: "Budget must be a positive number." };
+  let website = String(form.get("website_url") ?? "").trim();
+  if (website && !/^https?:\/\//i.test(website)) website = `https://${website}`;
   const { error } = await supabase.rpc("update_client_settings", {
     p_client: String(form.get("client")), p_name: String(form.get("name") ?? ""),
     p_timezone: String(form.get("timezone") ?? ""), p_trades: list(form.get("trades")),
-    p_zips: list(form.get("zips")), p_budget: budget,
+    p_zips: list(form.get("zips")), p_budget: budget, p_website: website,
   });
-  if (error) return { error: error.code === "42501" ? "You don't have permission to change settings." : error.message };
+  if (error) return { error: error.code === "42501" ? "You don't have permission to change settings."
+    : error.code === "23514" ? "Website must look like https://example.com" : error.message };
   revalidatePath(`/c/${String(form.get("slug"))}`, "layout");
   return { ok: "Saved." };
 }

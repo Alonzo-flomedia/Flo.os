@@ -17,6 +17,7 @@ export default async function Home() {
           ? "You're a Flo Media admin. Clients appear here once they're onboarded."
           : "Your account has no client access yet. Ask a Flo Media admin to add you."}
       </p>
+      {admin && <p><a className="btn" href="/new-client">+ Add a client</a></p>}
       <form action="/auth/signout" method="post"><button className="link">Sign out</button></form>
     </main>
   );

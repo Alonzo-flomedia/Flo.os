@@ -5,7 +5,7 @@ import type { Client, EffectiveRole, MembershipRole } from "@flo-os/contracts";
 import { createClient } from "./supabase/server";
 
 const CLIENT_COLS =
-  "id, slug, name, business_timezone, trades, service_zips, monthly_budget_cap, is_active";
+  "id, slug, name, business_timezone, trades, service_zips, monthly_budget_cap, website_url, is_active";
 
 export const requireUser = cache(async () => {
   const supabase = await createClient();

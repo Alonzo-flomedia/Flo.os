@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient as createAnon } from "@supabase/supabase-js";
 import { unseal } from "./crypto";
+import { crawlSite } from "./crawler";
 import {
   accessToken, analyticsDaily, analyticsTop, daysAgo, searchDaily, searchTop, type GoogleProvider,
 } from "./google";
@@ -58,4 +59,25 @@ export async function scheduledTargets(): Promise<CollectTarget[]> {
   const { data, error } = await schedulerDb().rpc("scheduler_google_connections", { p_secret: schedulerSecret() });
   if (error) throw new Error(error.message);
   return (data ?? []) as CollectTarget[];
+}
+
+// ---------------------------------------------------------------------------
+// Website crawls (level 1 website integration)
+// ---------------------------------------------------------------------------
+
+export async function crawlAndStore(clientId: string, websiteUrl: string, trigger: "schedule" | "manual",
+                                    budgetMs = 120_000) {
+  const result = await crawlSite(websiteUrl, { budgetMs });
+  const { pages, ...meta } = result;
+  const { error } = await schedulerDb().rpc("store_website_crawl", {
+    p_client: clientId, p_crawl: { ...meta, trigger }, p_pages: pages, p_secret: schedulerSecret(),
+  });
+  if (error) throw new Error(`store failed: ${error.message}`);
+  return result;
+}
+
+export async function websitesDue(): Promise<{ client_id: string; website_url: string }[]> {
+  const { data, error } = await schedulerDb().rpc("scheduler_websites_due", { p_secret: schedulerSecret(), p_days: 7 });
+  if (error) throw new Error(error.message);
+  return data ?? [];
 }

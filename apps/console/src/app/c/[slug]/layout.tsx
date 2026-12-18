@@ -17,6 +17,7 @@ export default async function ClientLayout({ children, params }: {
       <aside className="side">
         <div className="brand">FLO.OS</div>
         <ClientSwitcher clients={clients} current={client.slug} />
+        {role === "flo_admin" && <Link href="/new-client" className="fine">+ New client</Link>}
         <nav className="nav">
           {MODULES.map((m) => {
             const href = m.key === "overview" ? `/c/${slug}` : `/c/${slug}/${m.key}`;

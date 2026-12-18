@@ -14,10 +14,11 @@ from conftest import (
 SECRET = "s" * 48
 
 
-def settings(conn, client=CLIENT_A, name="Acme", tz="America/Chicago", zips=("60601",), budget=1000):
+def settings(conn, client=CLIENT_A, name="Acme", tz="America/Chicago", zips=("60601",), budget=1000,
+             website="https://acme.example"):
     conn.execute(
-        "select public.update_client_settings(%s, %s, %s, %s, %s, %s)",
-        (client, name, tz, ["Roofing ", "roofing", "Siding"], list(zips), budget),
+        "select public.update_client_settings(%s, %s, %s, %s, %s, %s, %s)",
+        (client, name, tz, ["Roofing ", "roofing", "Siding"], list(zips), budget, website),
     )
 
 
@@ -27,8 +28,8 @@ def settings(conn, client=CLIENT_A, name="Acme", tz="America/Chicago", zips=("60
 def test_staff_can_edit_settings(conn, user):
     act_as(conn, user)
     settings(conn)
-    got = rows(conn, "select name, business_timezone, trades, service_zips, monthly_budget_cap::int from public.clients where id = %s", (CLIENT_A,))
-    assert got == [("Acme", "America/Chicago", ["roofing", "siding"], ["60601"], 1000)]
+    got = rows(conn, "select name, business_timezone, trades, service_zips, monthly_budget_cap::int, website_url from public.clients where id = %s", (CLIENT_A,))
+    assert got == [("Acme", "America/Chicago", ["roofing", "siding"], ["60601"], 1000, "https://acme.example")]
 
 
 @pytest.mark.parametrize("user", [OWNER_A, OPERATOR_B, OUTSIDER])

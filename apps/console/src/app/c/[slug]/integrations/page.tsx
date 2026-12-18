@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Connection, SyncRun } from "@flo-os/contracts";
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
 
@@ -7,16 +8,52 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
   const { slug } = await params;
   const { client, role } = await getClientContext(slug);
 
+  const { supabase } = await requireUser();
+  const [{ data: google }, { data: crawl }] = await Promise.all([
+    supabase.from("connections").select("provider, status").eq("client_id", client.id).in("provider", ["search_console", "ga4"]),
+    supabase.from("website_crawls").select("finished_at, status").eq("client_id", client.id)
+      .order("finished_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  const gOn = (p: string) => (google ?? []).some((c) => c.provider === p && c.status === "active");
+
+  const levels = (
+    <section className="card">
+      <h3>Website connections</h3>
+      <p className="fine">Only the website address is required. The rest is optional and can be added any time.</p>
+
+      <div className={`level ${client.website_url ? "on" : ""}`}>
+        <b>Level 1 · Website address</b> <span className={`pill ${client.website_url ? "active" : "pending"}`}>{client.website_url ? "Connected" : "Not set"}</span>
+        <p className="fine">
+          {client.website_url
+            ? <>Crawled weekly{crawl ? `; last crawl ${new Date(crawl.finished_at).toLocaleDateString("en-US")}` : ""}. <Link href={`/c/${slug}/website`}>Open website inventory</Link></>
+            : <>Add it on the <Link href={`/c/${slug}/website`}>Website</Link> page.</>}
+        </p>
+      </div>
+
+      <div className={`level ${gOn("search_console") || gOn("ga4") ? "on" : ""}`}>
+        <b>Level 2 · Google Search Console + Analytics</b>{" "}
+        <span className={`pill ${gOn("search_console") ? "active" : "pending"}`}>Search Console {gOn("search_console") ? "on" : "off"}</span>{" "}
+        <span className={`pill ${gOn("ga4") ? "active" : "pending"}`}>Analytics {gOn("ga4") ? "on" : "off"}</span>
+        <p className="fine">Real search and traffic numbers, read-only. <Link href={`/c/${slug}/seo`}>Connect on SEO / search</Link></p>
+      </div>
+
+      <div className="level">
+        <b>Level 3 · Website editing (WordPress and others)</b> <span className="pill">Not available yet</span>
+        <p className="fine">Will let FLO.OS draft title, description and content fixes for your approval before anything is published. Nothing on your website is changed without approval.</p>
+      </div>
+    </section>
+  );
+
   if (!canOperate(role)) {
     return (
       <>
         <h1>Integrations</h1>
-        <p className="sub">Connections are managed by Flo Media and aren't shown to client owners.</p>
+        <p className="sub">{client.name}</p>
+        {levels}
       </>
     );
   }
 
-  const { supabase } = await requireUser();
   const [conns, runs] = await Promise.all([
     supabase.from("connections")
       .select("id, client_id, provider, external_account_id, status, last_synced_at, last_error")
@@ -34,7 +71,8 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
   return (
     <>
       <h1>Integrations</h1>
-      <p className="sub">{client.name} · read-only in this release; onboarding is done by Flo Media.</p>
+      <p className="sub">{client.name}</p>
+      {levels}
 
       <section className="card">
         <h3>Connections</h3>

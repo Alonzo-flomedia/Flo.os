@@ -16,6 +16,9 @@ export function SettingsForm({ client, slug }: { client: Client; slug: string })
       <input type="hidden" name="client" value={client.id} />
       <input type="hidden" name="slug" value={slug} />
       <label>Business name<input name="name" defaultValue={client.name} required /></label>
+      <label>Website <small>e.g. https://example.com</small>
+        <input name="website_url" defaultValue={client.website_url ?? ""} placeholder="https://" />
+      </label>
       <label>Time zone
         <select name="timezone" defaultValue={client.business_timezone}>
           {zones.map((z) => <option key={z} value={z}>{z.replace("America/", "").replace("_", " ")}</option>)}

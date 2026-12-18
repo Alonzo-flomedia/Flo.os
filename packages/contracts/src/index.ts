@@ -23,6 +23,7 @@ export interface Client {
   trades: string[];
   service_zips: string[];
   monthly_budget_cap: number | null;
+  website_url: string | null;
   is_active: boolean;
 }
 
@@ -54,7 +55,8 @@ export const MODULES = [
   { key: "overview", label: "Overview", released: true },
   { key: "paid-media", label: "Paid media", released: false },
   { key: "analytics", label: "Lead ledger", released: true },
-  { key: "seo", label: "SEO / website", released: true },
+  { key: "website", label: "Website", released: true },
+  { key: "seo", label: "SEO / search", released: true },
   { key: "funnel", label: "Lead funnel", released: false },
   { key: "reputation", label: "Reputation", released: false },
   { key: "reports", label: "Reports", released: false },
