@@ -49,8 +49,8 @@ def test_sources_isolated(conn, user):
 
 def test_source_names_unique_per_client(conn):
     act_as(conn, ADMIN)
-    conn.execute("insert into public.lead_sources (client_id, name) values (%s, 'J&E')", (CLIENT_A,))
-    conn.execute("insert into public.lead_sources (client_id, name) values (%s, 'J&E')", (CLIENT_B,))
+    conn.execute("insert into public.lead_sources (client_id, name) values (%s, 'Supplier program')", (CLIENT_A,))
+    conn.execute("insert into public.lead_sources (client_id, name) values (%s, 'Supplier program')", (CLIENT_B,))
     with pytest.raises(psycopg.errors.UniqueViolation):
         conn.execute("insert into public.lead_sources (client_id, name) values (%s, ' referral ')", (CLIENT_A,))
 

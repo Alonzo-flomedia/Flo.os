@@ -11,7 +11,7 @@ the charts, it is making every number mean one exact thing.
 
 | Varies per client (playbook)                        | Fixed for everyone (structure)               |
 |-----------------------------------------------------|----------------------------------------------|
-| Lead source names (e.g. "J&E", "Hardie Alliance")    | Channel each source maps to (15 channels)    |
+| Lead source names (e.g. "Angi", "Supplier program") | Channel each source maps to (15 channels)    |
 | Stage names ("Estimate set", "Contract signed")     | The 7 underlying stages, in order            |
 | Which stages are used (New and Won always are)      | What "appointment" and "won" mean            |
 | Close-rate basis, spam rule, week start, win rule   | How each metric is calculated (below)        |

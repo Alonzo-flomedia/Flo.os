@@ -1,5 +1,5 @@
 -- Per-client flexibility ("different on the surface, the same underneath"):
---   * lead_sources  : each client names its own sources (J&E, Hardie Alliance, Angi...), each
+--   * lead_sources  : each client names its own sources (Angi, a supplier program...), each
 --                     mapped to one shared channel so clients stay comparable.
 --   * client_playbook: the client's stage names, which stages they use, counting rules and their
 --                     goals / tactics in their own words (context for the AI, later).

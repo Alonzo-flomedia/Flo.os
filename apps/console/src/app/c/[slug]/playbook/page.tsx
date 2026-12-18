@@ -39,11 +39,11 @@ export default async function PlaybookPage({ params, searchParams }: {
           <Slug />
           <label className="wide">Business goals
             <textarea name="business_goals" rows={3} defaultValue={pb.business_goals} disabled={ro}
-              placeholder="e.g. Fill the fall schedule with siding replacements over $25k; grow decking in Placer County" />
+              placeholder="e.g. Fill the fall schedule with roof replacements over $20k; grow in the north county" />
           </label>
           <label className="wide">Marketing tactics & notes
             <textarea name="marketing_notes" rows={4} defaultValue={pb.marketing_notes} disabled={ro}
-              placeholder="e.g. Hardie Alliance leads close best; Angi is on watch; the call center only logs leads after booking, so its set rate looks perfect" />
+              placeholder="e.g. Referrals close best; Angi is on watch; Google Ads is the main paid channel" />
           </label>
           {staff && <div className="row wide"><button>Save</button></div>}
         </form>
@@ -108,7 +108,7 @@ export default async function PlaybookPage({ params, searchParams }: {
         {staff && (
           <form action={addSource} className="row" style={{ marginTop: 10, flexWrap: "wrap" }}>
             <Slug />
-            <input name="name" placeholder="New source, e.g. Hardie Alliance" required style={{ width: 220 }} />
+            <input name="name" placeholder="New source, e.g. Angi or a supplier program" required style={{ width: 220 }} />
             <select name="channel" defaultValue="other">{channelOptions}</select>
             <input name="sort_order" placeholder="Order" style={{ width: 70 }} inputMode="numeric" />
             <label className="checks"><input type="checkbox" name="is_paid" />Paid</label>
