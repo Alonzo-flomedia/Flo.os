@@ -17,7 +17,9 @@ export default async function ClientLayout({ children, params }: {
     <div className="shell">
       <aside className="side">
         <div className="brand">FLO.OS</div>
-        <ClientSwitcher clients={clients} current={client.slug} />
+        {clients.length > 1
+          ? <ClientSwitcher clients={clients} current={client.slug} />
+          : <div style={{ fontWeight: 700, fontSize: 16 }}>{client.name}</div>}
         {role === "flo_admin" && <Link href="/new-client" className="fine">+ New client</Link>}
         {role === "flo_admin" && <Link href="/memory" className="fine">FLO memory (admins only)</Link>}
         <nav className="nav">
