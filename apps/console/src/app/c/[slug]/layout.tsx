@@ -2,6 +2,7 @@ import Link from "next/link";
 import { MODULES } from "@flo-os/contracts";
 import { ClientSwitcher } from "@/components/ClientSwitcher";
 import { getClientContext, listClients } from "@/lib/access";
+import { WhyPrompt } from "@/components/why/WhyPrompt";
 
 const ROLE_LABEL = { flo_admin: "Flo Media admin", operator: "Operator", client_owner: "Client owner" } as const;
 
@@ -18,6 +19,7 @@ export default async function ClientLayout({ children, params }: {
         <div className="brand">FLO.OS</div>
         <ClientSwitcher clients={clients} current={client.slug} />
         {role === "flo_admin" && <Link href="/new-client" className="fine">+ New client</Link>}
+        {role === "flo_admin" && <Link href="/memory" className="fine">FLO memory (admins only)</Link>}
         <nav className="nav">
           {MODULES.map((m) => {
             const href = m.key === "overview" ? `/c/${slug}` : `/c/${slug}/${m.key}`;
@@ -32,6 +34,7 @@ export default async function ClientLayout({ children, params }: {
         </div>
       </aside>
       <main>{children}</main>
+      {role === "flo_admin" && <WhyPrompt />}
     </div>
   );
 }

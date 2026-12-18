@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { collect, scheduledTargets } from "@/lib/collector";
+import { memoryNightly } from "@/lib/memory-nightly";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -19,5 +20,8 @@ export async function GET(req: NextRequest) {
   for (const t of targets) {            // sequential: gentle on Google quotas
     try { await collect(t); ok++; } catch { failed++; }
   }
-  return NextResponse.json({ connections: targets.length, ok, failed });
+  // After the day's data is stored: check due expectations and record notable changes.
+  let memory: unknown = null;
+  try { memory = await memoryNightly(); } catch (e) { memory = { error: (e as Error).message }; }
+  return NextResponse.json({ connections: targets.length, ok, failed, memory });
 }

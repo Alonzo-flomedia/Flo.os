@@ -70,3 +70,14 @@ table.leads td { vertical-align:top; }
 .pb-table td { vertical-align:middle; }
 .checks { display:flex; gap:12px; flex-wrap:wrap; }
 .checks label { display:flex; align-items:center; gap:4px; font-weight:400; }
+
+/* "Why?" pop-up for automatically logged decisions (admins only) */
+.why-pop { position: fixed; right: 20px; bottom: 20px; width: 360px; max-width: calc(100vw - 40px); z-index: 50;
+  background: var(--card, #fff); border: 1px solid var(--line, #ddd); border-radius: 12px; padding: 14px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.18); display: grid; gap: 8px; }
+.why-head { display: flex; justify-content: space-between; align-items: baseline; }
+.why-what { margin: 0; font-size: 14px; }
+.why-pop textarea { width: 100%; resize: vertical; }
+.mic { background: transparent; color: inherit; border: 1px solid var(--line, #ccc); }
+.mic.on { background: #c0392b; color: #fff; border-color: #c0392b; animation: micpulse 1.2s infinite; }
+@keyframes micpulse { 50% { opacity: .7; } }
