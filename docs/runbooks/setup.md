@@ -46,3 +46,18 @@ npm run dev                                # http://localhost:3000
 1. Admin inserts the `clients` row (slug, timezone, trades, ZIPs, budget cap).
 2. Admin adds `memberships` for the operator and client owner.
 3. Connections are recorded with `status = 'pending'` until access is approved; secrets go to Vault.
+
+## Google connections (SEO module)
+1. In Google Cloud Console (signed in as the Flo Media account), create a project `flo-os`.
+2. Enable APIs: **Google Search Console API**, **Google Analytics Data API**, **Google Analytics Admin API**.
+3. OAuth consent screen: External; app name "FLO.OS by Flo Media"; support email
+   alonzo@flomediamarketing.com; scopes `openid`, `email`, `webmasters.readonly`, `analytics.readonly`.
+   While in Testing, add each client's Google login as a test user.
+4. Credentials → Create OAuth client ID → Web application. Authorized redirect URIs:
+   - `https://flo-os-mu.vercel.app/api/connect/google/callback`
+   - `http://localhost:3000/api/connect/google/callback`
+5. Set server env vars (Vercel → Project → Settings → Environment Variables, and `apps/console/.env.local`):
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (mark as Sensitive in Vercel)
+   - `TOKEN_ENCRYPTION_KEY`: 32 random bytes, base64 (`openssl rand -base64 32`). Rotating it
+     invalidates stored tokens; everyone reconnects.
+6. Apply `db/migrations/20261218000100_oauth_connections.sql` in the Supabase SQL Editor, then redeploy.

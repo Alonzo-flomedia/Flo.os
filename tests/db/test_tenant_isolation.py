@@ -31,11 +31,11 @@ def test_clients_visible_only_to_members(conn, user, expected):
     (ADMIN, {CONN_A, CONN_B}),
     (OPERATOR_A, {CONN_A}),
     (OPERATOR_B, {CONN_B}),
-    (OWNER_A, set()),      # client owners see results, not integration plumbing
-    (OWNER_B, set()),
+    (OWNER_A, {CONN_A}),   # owners see their own connection status (ADR 0002)
+    (OWNER_B, {CONN_B}),
     (OUTSIDER, set()),
 ])
-def test_connections_visible_to_staff_of_that_tenant(conn, user, expected):
+def test_connections_visible_to_members_of_that_tenant(conn, user, expected):
     act_as(conn, user)
     assert {str(r[0]) for r in rows(conn, f"select {CONN_COLS} from public.connections")} == expected
 

@@ -54,7 +54,7 @@ export const MODULES = [
   { key: "overview", label: "Overview", released: true },
   { key: "paid-media", label: "Paid media", released: false },
   { key: "analytics", label: "Analytics / lead ledger", released: false },
-  { key: "seo", label: "SEO / website", released: false },
+  { key: "seo", label: "SEO / website", released: true },
   { key: "funnel", label: "Lead funnel", released: false },
   { key: "reputation", label: "Reputation", released: false },
   { key: "reports", label: "Reports", released: false },
