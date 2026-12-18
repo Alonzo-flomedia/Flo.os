@@ -1,10 +1,13 @@
 "use client";
 import { useActionState, useState } from "react";
-import { LEAD_SOURCES, LEAD_STATUSES } from "@flo-os/contracts";
+import type { LeadStatus } from "@flo-os/contracts";
 import { addLead } from "./actions";
-import { SOURCE_LABEL, STATUS_LABEL } from "./labels";
 
-export function AddLead({ clientId, slug }: { clientId: string; slug: string }) {
+export function AddLead({ clientId, slug, sources, stages }: {
+  clientId: string; slug: string;
+  sources: { id: string; name: string }[];
+  stages: { key: LeadStatus; label: string }[];
+}) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(addLead, undefined);
   if (!open) return <button onClick={() => setOpen(true)}>+ Add lead</button>;
@@ -15,7 +18,7 @@ export function AddLead({ clientId, slug }: { clientId: string; slug: string }) 
       <label>Came from
         <select name="source" required defaultValue="">
           <option value="" disabled>Choose…</option>
-          {LEAD_SOURCES.map((s) => <option key={s} value={s}>{SOURCE_LABEL[s]}</option>)}
+          {sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       </label>
       <label>Date received<input name="received_at" type="date" /></label>
@@ -24,9 +27,9 @@ export function AddLead({ clientId, slug }: { clientId: string; slug: string }) 
       <label>Email<input name="email" type="email" /></label>
       <label>Service<input name="service" placeholder="e.g. roof replacement" /></label>
       <label>ZIP<input name="zip" inputMode="numeric" maxLength={5} /></label>
-      <label>Status
+      <label>Stage
         <select name="status" defaultValue="new">
-          {LEAD_STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+          {stages.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
         </select>
       </label>
       <label>Job value (USD)<input name="job_value" inputMode="decimal" /></label>

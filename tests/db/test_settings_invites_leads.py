@@ -119,31 +119,36 @@ def test_revoke_invitation(conn):
 
 # --- lead ledger ------------------------------------------------------------
 
-def add_lead(conn, client=CLIENT_A, source="google_organic", status="new"):
+def src(conn, client=CLIENT_A, name="Google search (organic)"):
+    """Id of one of a client's own lead sources (looked up as the superuser)."""
+    conn.execute("reset role")
+    return rows(conn, "select id from public.lead_sources where client_id = %s and name = %s", (client, name))[0][0]
+
+
+def add_lead(conn, user, client=CLIENT_A, status="new", source_id=None):
+    sid = source_id or src(conn, client)
+    act_as(conn, user)
     return rows(
         conn,
-        "insert into public.leads (client_id, source, contact_name, status) values (%s, %s, 'Pat', %s) returning id",
-        (client, source, status),
+        "insert into public.leads (client_id, lead_source_id, contact_name, status) values (%s, %s, 'Pat', %s) returning id",
+        (client, sid, status),
     )[0][0]
 
 
 @pytest.mark.parametrize("user", [ADMIN, OPERATOR_A, OWNER_A])
 def test_members_log_leads(conn, user):
-    act_as(conn, user)
-    lid = add_lead(conn)
+    lid = add_lead(conn, user)
     assert rows(conn, "select created_by::text from public.leads where id = %s", (lid,)) == [(user,)]
 
 
 @pytest.mark.parametrize("user", [OWNER_B, OPERATOR_B, OUTSIDER])
 def test_cannot_log_leads_for_other_tenant(conn, user):
-    act_as(conn, user)
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
-        add_lead(conn)
+        add_lead(conn, user)
 
 
 def test_leads_isolated(conn):
-    act_as(conn, OWNER_A)
-    add_lead(conn)
+    add_lead(conn, OWNER_A)
     act_as(conn, OWNER_B)
     assert rows(conn, "select count(*) from public.leads")[0][0] == 0
     act_as(conn, OUTSIDER)
@@ -151,8 +156,7 @@ def test_leads_isolated(conn):
 
 
 def test_status_history_and_won_at(conn):
-    act_as(conn, OWNER_A)
-    lid = add_lead(conn)
+    lid = add_lead(conn, OWNER_A)
     conn.execute("update public.leads set status = 'booked' where id = %s", (lid,))
     conn.execute("update public.leads set status = 'won', job_value = 18500 where id = %s", (lid,))
     assert rows(conn, "select won_at is not null from public.leads where id = %s", (lid,)) == [(True,)]
@@ -163,15 +167,13 @@ def test_status_history_and_won_at(conn):
 
 
 def test_lead_cannot_move_tenant(conn):
-    act_as(conn, ADMIN)
-    lid = add_lead(conn)
+    lid = add_lead(conn, ADMIN)
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         conn.execute("update public.leads set client_id = %s where id = %s", (CLIENT_B, lid))
 
 
 def test_owner_cannot_delete_lead_operator_can(conn):
-    act_as(conn, OWNER_A)
-    lid = add_lead(conn)
+    lid = add_lead(conn, OWNER_A)
     conn.execute("delete from public.leads where id = %s", (lid,))
     assert rows(conn, "select count(*) from public.leads where id = %s", (lid,))[0][0] == 1
     act_as(conn, OPERATOR_A)
@@ -179,10 +181,9 @@ def test_owner_cannot_delete_lead_operator_can(conn):
     assert rows(conn, "select count(*) from public.leads where id = %s", (lid,))[0][0] == 0
 
 
-def test_bad_source_rejected(conn):
-    act_as(conn, OWNER_A)
-    with pytest.raises(psycopg.errors.CheckViolation):
-        add_lead(conn, source="made_up")
+def test_lead_cannot_use_another_clients_source(conn):
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        add_lead(conn, ADMIN, client=CLIENT_A, source_id=src(conn, CLIENT_B))
 
 
 # --- google snapshots -------------------------------------------------------
