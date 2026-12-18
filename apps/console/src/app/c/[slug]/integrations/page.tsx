@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Connection, SyncRun } from "@flo-os/contracts";
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
+import { AccountCards, CrmCard, OTHER, PAID_MEDIA } from "@/components/AccountCards";
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US") : "Never");
 
@@ -43,6 +44,13 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
       </div>
     </section>
   );
+  const accounts = (
+    <>
+      <AccountCards title="Paid media" cards={PAID_MEDIA} note="Also shown on the Paid media page." />
+      <AccountCards title="Calls, local and links" cards={OTHER} />
+      <CrmCard />
+    </>
+  );
 
   if (!canOperate(role)) {
     return (
@@ -50,6 +58,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
         <h1>Integrations</h1>
         <p className="sub">{client.name}</p>
         {levels}
+        {accounts}
       </>
     );
   }
@@ -73,6 +82,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
       <h1>Integrations</h1>
       <p className="sub">{client.name}</p>
       {levels}
+      {accounts}
 
       <section className="card">
         <h3>Connections</h3>

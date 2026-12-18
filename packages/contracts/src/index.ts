@@ -53,7 +53,7 @@ export interface SyncRun {
 /** Console modules. Unreleased ones render as unavailable — never with fake metrics. */
 export const MODULES = [
   { key: "overview", label: "Overview", released: true },
-  { key: "paid-media", label: "Paid media", released: false },
+  { key: "paid-media", label: "Paid media", released: true },
   { key: "analytics", label: "Lead ledger", released: true },
   { key: "website", label: "Website", released: true },
   { key: "seo", label: "SEO / search", released: true },
