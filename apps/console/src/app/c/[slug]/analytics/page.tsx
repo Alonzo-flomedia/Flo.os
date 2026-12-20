@@ -22,7 +22,7 @@ export default async function LeadLedger({ params }: { params: Promise<{ slug: s
   // Enough history for the 90-day view and any year goal.
   const since = new Date(Math.min(Date.now() - 90 * 864e5, periodRange("year", tz).start.getTime())).toISOString();
   const { data, error } = await supabase.from("leads")
-    .select("id, client_id, received_at, lead_source_id, contact_name, phone, email, service, zip, notes, status, job_value, won_at")
+    .select("id, client_id, received_at, lead_source_id, contact_name, phone, email, service, zip, notes, status, job_value, won_at, appointment_at, external_source")
     .eq("client_id", client.id).gte("received_at", since).order("received_at", { ascending: false }).limit(2000);
   if (error) throw new Error(error.message);
   const all = (data ?? []) as Lead[];
@@ -139,6 +139,11 @@ export default async function LeadLedger({ params }: { params: Promise<{ slug: s
                   <td>{setup.sourceById.get(l.lead_source_id)?.name ?? "—"}</td>
                   <td>{l.service ?? "—"}{l.zip && <div className="fine">{l.zip}</div>}</td>
                   <td>
+                    {l.external_source ? (
+                      // The CRM owns stage and value for synced leads; edit them there.
+                      <>{setup.label(l.status)}{l.job_value != null && ` · ${usd(Number(l.job_value))}`}
+                        <div className="fine">From {l.external_source === "jobtread" ? "JobTread" : l.external_source}</div></>
+                    ) : (
                     <form action={updateLead} className="row" style={{ gap: 6 }}>
                       <input type="hidden" name="lead" value={l.id} />
                       <input type="hidden" name="slug" value={slug} />
@@ -150,8 +155,9 @@ export default async function LeadLedger({ params }: { params: Promise<{ slug: s
                       <input name="job_value" defaultValue={l.job_value ?? ""} placeholder="$ value" inputMode="decimal" style={{ width: 96 }} aria-label="Job value" />
                       <button className="secondary">Update</button>
                     </form>
+                    )}
                   </td>
-                  <td>{staff && (
+                  <td>{staff && !l.external_source && (
                     <form action={deleteLead}>
                       <input type="hidden" name="lead" value={l.id} />
                       <input type="hidden" name="slug" value={slug} />

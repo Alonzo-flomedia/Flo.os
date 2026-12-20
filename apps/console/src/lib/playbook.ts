@@ -54,7 +54,7 @@ export type Summary = {
 export function summarize(leads: Lead[], pb: Playbook): Summary {
   const counted = pb.spam_counts ? leads : leads.filter((l) => l.status !== "spam");
   const won = counted.filter((l) => l.status === "won");
-  const appointments = counted.filter((l) => REACHED_APPOINTMENT.has(l.status)).length;
+  const appointments = counted.filter((l) => REACHED_APPOINTMENT.has(l.status) || !!l.appointment_at).length;
   const base = pb.close_rate_basis === "appointments" ? appointments : counted.length;
   return {
     leads: counted.length,

@@ -42,12 +42,15 @@ export async function updateLead(form: FormData) {
   const status = String(form.get("status"));
   const value = money(form.get("job_value"));
   if (!LEAD_STATUSES.includes(status as never) || Number.isNaN(value)) return;
-  await supabase.from("leads").update({ status, job_value: value }).eq("id", String(form.get("lead")));
+  // CRM-synced leads are skipped: the next sync would undo the edit.
+  await supabase.from("leads").update({ status, job_value: value }).eq("id", String(form.get("lead")))
+    .is("external_source", null);
   revalidatePath(`/c/${String(form.get("slug"))}/analytics`);
 }
 
 export async function deleteLead(form: FormData) {
   const { supabase } = await requireUser();
-  await supabase.from("leads").delete().eq("id", String(form.get("lead"))); // RLS: staff only
+  await supabase.from("leads").delete().eq("id", String(form.get("lead"))) // RLS: staff only
+    .is("external_source", null);                                        // synced leads come back
   revalidatePath(`/c/${String(form.get("slug"))}/analytics`);
 }

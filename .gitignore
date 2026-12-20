@@ -18,3 +18,4 @@ exports/
 .DS_Store
 # Vercel link (local only)
 .vercel
+.env*

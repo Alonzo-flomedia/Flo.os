@@ -15,8 +15,6 @@ export const OTHER: Card[] = [
   { name: "Rhino Ranks", what: "Links built for the client, tracked against search results.", needs: "Order reports (no public API), imported on a schedule." },
 ];
 
-export const CRMS = ["JobTread"] as const;
-
 function One({ c }: { c: Card }) {
   return (
     <div className="level">
@@ -37,21 +35,3 @@ export function AccountCards({ title, cards, note }: { title: string; cards: Car
   );
 }
 
-export function CrmCard() {
-  return (
-    <section className="card">
-      <h3>CRM</h3>
-      <p className="fine">Where the client's leads, estimates and signed contracts live. Leads, appointments and wins will flow into the Lead ledger automatically.</p>
-      <div className="level">
-        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-          <select defaultValue="JobTread" aria-label="CRM">
-            {CRMS.map((c) => <option key={c}>{c}</option>)}
-          </select>
-          <button disabled>Connect</button>
-          <span className="pill pending">Setting up</span>
-        </div>
-        <p className="fine"><i>Needs: a JobTread grant key, stored encrypted, plus the deal-splitting rules in ADR 0005.</i></p>
-      </div>
-    </section>
-  );
-}

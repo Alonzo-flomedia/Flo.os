@@ -135,4 +135,8 @@ export interface Lead {
   status: LeadStatus;
   job_value: number | null;
   won_at: string | null;
+  /** When an appointment was set (from the CRM). Counts as an appointment even if later lost. */
+  appointment_at?: string | null;
+  /** "jobtread" etc. when the CRM owns this lead's stage and value; null for leads typed in. */
+  external_source?: string | null;
 }

@@ -26,9 +26,10 @@ No page computes lead numbers any other way.
 - **Period:** a lead belongs to the period it **came in** (`received_at`), in the client's time
   zone. This is a cohort view ("what became of this month's leads"). Activity views ("what was
   signed this week") will be added separately and labelled as such. The two never need to match.
-- **Appointment:** a counted lead that reached Appointment booked, Quoted or Won.
+- **Appointment:** a counted lead that reached Appointment booked, Quoted or Won, or that has an
+  appointment recorded in the CRM (`appointment_at`), even if it was later lost.
 - **Won:** a counted lead whose stage is Won. When the playbook's win rule is `signed_contract`,
-  the CRM sync (not built yet) sets Won from an approved contract. Stage alone won't count then.
+  the CRM sync (ADR 0006) sets Won from an approved contract. Stage alone won't count then.
 - **Won revenue:** the total `job_value` of won leads.
 - **Close rate:** won ÷ leads, or won ÷ appointments, per the playbook. It is shown as "—" when the
   divisor is 0. With the appointments basis it can go over 100% if wins skip the appointment stage.

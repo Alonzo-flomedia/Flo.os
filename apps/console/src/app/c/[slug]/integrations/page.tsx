@@ -1,20 +1,36 @@
 import Link from "next/link";
 import type { Connection, SyncRun } from "@flo-os/contracts";
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
-import { AccountCards, CrmCard, OTHER, PAID_MEDIA } from "@/components/AccountCards";
+import { AccountCards, OTHER, PAID_MEDIA } from "@/components/AccountCards";
+import { CrmCard, type CrmConn, type CrmReport } from "@/components/CrmCard";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 300; // "Connect" and "Sync now" run the CRM sync after the response
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US") : "Never");
 
-export default async function Integrations({ params }: { params: Promise<{ slug: string }> }) {
+export default async function Integrations({ params, searchParams }: {
+  params: Promise<{ slug: string }>; searchParams: Promise<{ crm?: string }>;
+}) {
   const { slug } = await params;
+  const { crm: crmMsg } = await searchParams;
   const { client, role } = await getClientContext(slug);
+  const staff = canOperate(role);
 
   const { supabase } = await requireUser();
-  const [{ data: google }, { data: crawl }] = await Promise.all([
+  const [{ data: google }, { data: crawl }, { data: crm }, { count: groupCount }] = await Promise.all([
     supabase.from("connections").select("provider, status").eq("client_id", client.id).in("provider", ["search_console", "ga4"]),
     supabase.from("website_crawls").select("finished_at, status").eq("client_id", client.id)
       .order("finished_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("connections").select("id, status, last_synced_at, last_error")
+      .eq("client_id", client.id).eq("provider", "jobtread").order("created_at").limit(1).maybeSingle(),
+    supabase.from("crm_job_groups").select("id", { count: "exact", head: true }).eq("client_id", client.id).eq("active", true),
   ]);
+  // Sync runs are staff-only (RLS); owners simply get no report.
+  const { data: lastRun } = crm
+    ? await supabase.from("sync_runs").select("cursor_after").eq("connection_id", crm.id).eq("status", "succeeded")
+        .order("finished_at", { ascending: false }).limit(1).maybeSingle()
+    : { data: null };
   const gOn = (p: string) => (google ?? []).some((c) => c.provider === p && c.status === "active");
 
   const levels = (
@@ -48,11 +64,12 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
     <>
       <AccountCards title="Paid media" cards={PAID_MEDIA} note="Also shown on the Paid media page." />
       <AccountCards title="Calls, local and links" cards={OTHER} />
-      <CrmCard />
+      <CrmCard slug={slug} staff={staff} conn={(crm ?? null) as CrmConn | null}
+               report={(lastRun?.cursor_after ?? null) as CrmReport | null} groups={groupCount ?? 0} msg={crmMsg} />
     </>
   );
 
-  if (!canOperate(role)) {
+  if (!staff) {
     return (
       <>
         <h1>Integrations</h1>
