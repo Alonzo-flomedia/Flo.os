@@ -1,4 +1,5 @@
 import { connectCrm, disconnectCrm, syncCrmNow } from "@/app/c/[slug]/integrations/actions";
+import { whenIn } from "@/lib/time";
 
 export type CrmConn = {
   id: string; status: "pending" | "active" | "error" | "disabled";
@@ -20,10 +21,8 @@ const MESSAGES: Record<string, string> = {
   failed: "That didn't work. Try again.",
 };
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US") : "never");
-
-export function CrmCard({ slug, staff, conn, report, groups, msg }: {
-  slug: string; staff: boolean; conn: CrmConn | null; report: CrmReport | null; groups: number; msg?: string;
+export function CrmCard({ slug, staff, conn, report, groups, msg, tz }: {
+  slug: string; staff: boolean; conn: CrmConn | null; report: CrmReport | null; groups: number; msg?: string; tz: string;
 }) {
   const live = conn && conn.status !== "disabled";
   return (
@@ -48,7 +47,7 @@ export function CrmCard({ slug, staff, conn, report, groups, msg }: {
       ) : (
         <div className={`level ${conn.status === "active" ? "on" : ""}`}>
           <b>JobTread</b> <span className={`pill ${conn.status}`}>{conn.status === "active" ? "Connected" : conn.status}</span>
-          <p className="fine">Last sync: {when(conn.last_synced_at)}{conn.last_error ? ` · Last error: ${conn.last_error}` : ""}</p>
+          <p className="fine">Last sync: {whenIn(conn.last_synced_at, tz, "never")}{conn.last_error ? ` · Last error: ${conn.last_error}` : ""}</p>
           {staff && report && (
             <p className="fine">
               {report.jobs_read ?? 0} jobs read → {report.leads ?? 0} leads

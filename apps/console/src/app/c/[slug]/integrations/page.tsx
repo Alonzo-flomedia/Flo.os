@@ -3,11 +3,11 @@ import type { Connection, SyncRun } from "@flo-os/contracts";
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
 import { AccountCards, OTHER, PAID_MEDIA } from "@/components/AccountCards";
 import { CrmCard, type CrmConn, type CrmReport } from "@/components/CrmCard";
+import { whenIn } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // "Connect" and "Sync now" run the CRM sync after the response
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US") : "Never");
 
 export default async function Integrations({ params, searchParams }: {
   params: Promise<{ slug: string }>; searchParams: Promise<{ crm?: string }>;
@@ -42,7 +42,7 @@ export default async function Integrations({ params, searchParams }: {
         <b>Level 1 · Website address</b> <span className={`pill ${client.website_url ? "active" : "pending"}`}>{client.website_url ? "Connected" : "Not set"}</span>
         <p className="fine">
           {client.website_url
-            ? <>Crawled weekly{crawl ? `; last crawl ${new Date(crawl.finished_at).toLocaleDateString("en-US")}` : ""}. <Link href={`/c/${slug}/website`}>Open website inventory</Link></>
+            ? <>Crawled weekly{crawl ? `; last crawl ${new Date(crawl.finished_at).toLocaleDateString("en-US", { timeZone: client.business_timezone })}` : ""}. <Link href={`/c/${slug}/website`}>Open website inventory</Link></>
             : <>Add it on the <Link href={`/c/${slug}/website`}>Website</Link> page.</>}
         </p>
       </div>
@@ -65,7 +65,7 @@ export default async function Integrations({ params, searchParams }: {
       <AccountCards title="Paid media" cards={PAID_MEDIA} note="Also shown on the Paid media page." />
       <AccountCards title="Calls, local and links" cards={OTHER} />
       <CrmCard slug={slug} staff={staff} conn={(crm ?? null) as CrmConn | null}
-               report={(lastRun?.cursor_after ?? null) as CrmReport | null} groups={groupCount ?? 0} msg={crmMsg} />
+               report={(lastRun?.cursor_after ?? null) as CrmReport | null} groups={groupCount ?? 0} msg={crmMsg} tz={client.business_timezone} />
     </>
   );
 
@@ -111,7 +111,7 @@ export default async function Integrations({ params, searchParams }: {
                 <tr key={c.id}>
                   <td>{c.provider}</td><td>{c.external_account_id}</td>
                   <td><span className={`pill ${c.status}`}>{c.status}</span></td>
-                  <td>{when(c.last_synced_at)}</td><td>{c.last_error ?? "—"}</td>
+                  <td>{whenIn(c.last_synced_at, client.business_timezone)}</td><td>{c.last_error ?? "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -130,7 +130,7 @@ export default async function Integrations({ params, searchParams }: {
                   <td>{providerOf.get(r.connection_id) ?? "—"}</td>
                   <td><span className={`pill ${r.status}`}>{r.status}</span></td>
                   <td>{r.records_read}</td><td>{r.records_written}</td>
-                  <td>{when(r.started_at)}</td><td>{r.error ?? "—"}</td>
+                  <td>{whenIn(r.started_at, client.business_timezone)}</td><td>{r.error ?? "—"}</td>
                 </tr>
               ))}
             </tbody>

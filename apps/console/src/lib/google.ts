@@ -1,4 +1,5 @@
 import "server-only";
+import { dayIn, shiftDay } from "@/lib/time";
 
 // Read-only Google access for the SEO module. Each provider gets its own consent.
 export const GOOGLE_PROVIDERS = ["search_console", "ga4"] as const;
@@ -99,7 +100,6 @@ export async function listProperties(token: string): Promise<Option[]> {
     (a.propertySummaries ?? []).map((p) => ({ id: p.property, label: `${p.displayName} (${a.displayName})` })));
 }
 
-const day = (d: Date) => d.toISOString().slice(0, 10); // server runs in UTC
 
 export type SearchSummary = {
   start: string; end: string;
@@ -109,10 +109,10 @@ export type SearchSummary = {
 
 export async function searchSummary(token: string, siteUrl: string): Promise<SearchSummary> {
   // Search Console data lags 2–3 days; use the last 28 complete days.
-  const end = new Date(Date.now() - 3 * 864e5), start = new Date(end.getTime() - 27 * 864e5);
+  const end = shiftDay(dayIn(), -3), start = shiftDay(end, -27);
   const url = `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`;
   type R = { rows?: { keys?: string[]; clicks: number; impressions: number; ctr: number; position: number }[] };
-  const range = { startDate: day(start), endDate: day(end) };
+  const range = { startDate: start, endDate: end };
   const [tot, top] = await Promise.all([
     call<R>(url, token, { ...range, rowLimit: 1 }),
     call<R>(url, token, { ...range, dimensions: ["query"], rowLimit: 5 }),
@@ -194,5 +194,5 @@ export async function analyticsTop(token: string, property: string, start: strin
   return (r.rows ?? []).map((x) => ({ key: x.dimensionValues[0].value, sessions: Number(x.metricValues[0].value) }));
 }
 
-export const isoDay = (d: Date) => d.toISOString().slice(0, 10);
-export const daysAgo = (n: number) => isoDay(new Date(Date.now() - n * 864e5));
+export const isoDay = (d: Date) => dayIn(d);
+export const daysAgo = (n: number) => shiftDay(dayIn(), -n); // Pacific calendar days

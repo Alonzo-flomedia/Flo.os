@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CHANNEL_LABEL, LEAD_CHANNELS, type LeadChannel } from "@flo-os/contracts";
 import { listClients, requireUser } from "@/lib/access";
+import { dayIn } from "@/lib/time";
 import { addMemory, deleteMemory, recordResult } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ export default async function Memory({ searchParams }: { searchParams: Promise<{
   else if (filter) q = q.eq("client_id", filter);
   const { data } = await q;
   const items = (data ?? []) as Row[];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dayIn();
   const due = items.filter((i) => i.verdict === "pending" && i.review_on && i.review_on <= today);
   const noWhy = items.filter((i) => i.why_pending).length;
 

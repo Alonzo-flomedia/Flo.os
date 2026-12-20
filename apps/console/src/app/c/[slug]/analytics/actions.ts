@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { LEAD_STATUSES } from "@flo-os/contracts";
 import { requireUser } from "@/lib/access";
+import { noonIn } from "@/lib/time";
 
 export type LeadFormState = { ok?: string; error?: string } | undefined;
 const opt = (v: FormDataEntryValue | null) => { const s = String(v ?? "").trim(); return s === "" ? null : s; };
@@ -27,7 +28,7 @@ export async function addLead(_: LeadFormState, form: FormData): Promise<LeadFor
     client_id: String(form.get("client")), lead_source_id: sourceId, status, zip, job_value: value,
     contact_name: opt(form.get("contact_name")), phone: opt(form.get("phone")), email: opt(form.get("email")),
     service: opt(form.get("service")), notes: opt(form.get("notes")),
-    ...(received ? { received_at: new Date(`${received}T12:00:00`).toISOString() } : {}),
+    ...(received ? { received_at: noonIn(received).toISOString() } : {}),
   });
   if (error) {
     return { error: error.code === "42501" ? "You don't have access to this client."
