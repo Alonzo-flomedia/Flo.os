@@ -59,6 +59,7 @@ def test_reconnect_reuses_the_existing_connection(conn):
     act_as(conn, OPERATOR_B)
     cid = connect(conn, client=CLIENT_B, account="org-new")
     assert str(cid) == "20000000-0000-4000-c000-00000000000b"  # fixture's pending JobTread connection
+    conn.execute("reset role")  # secret_ref is withheld from members by column privilege
     assert rows(conn, "select secret_ref from public.connections where id = %s", (cid,)) == [(None,)]
 
 
