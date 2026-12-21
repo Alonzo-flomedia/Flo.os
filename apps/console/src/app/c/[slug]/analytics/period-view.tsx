@@ -7,7 +7,8 @@ import {
   salesReport, trend, yearOverYear, type Period, type ViewType, type WonJob,
 } from "@/lib/reporting";
 import { syncCrmNow } from "../integrations/actions";
-import { PALETTE, SourcePies, TrendChart } from "./charts";
+import { SourcePies, TrendChart } from "./charts";
+import { PALETTE } from "@/lib/reporting";
 import { DimTabs, PrintButton, WonJobs, type WonRow } from "./controls";
 import { saveMonth, savePreference } from "./report-actions";
 

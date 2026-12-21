@@ -1,7 +1,8 @@
 import type { Client } from "@flo-os/contracts";
 import type { ReportData } from "@/lib/report-data";
 import { formatMoney, weeklyReport, weeklyStats, type WeekRow } from "@/lib/reporting";
-import { PALETTE, WeeklyBars } from "./charts";
+import { WeeklyBars } from "./charts";
+import { PALETTE } from "@/lib/reporting";
 import { PrintButton } from "./controls";
 
 const short = (day: string) => new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });

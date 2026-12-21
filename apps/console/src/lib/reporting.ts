@@ -538,3 +538,6 @@ export function weeklyStats(weeks: WeekRow[], sources: RSource[]) {
     top,
   };
 }
+
+/** Source colors for charts and table dots (shared by server and browser code). */
+export const PALETTE = ["#1f5eff", "#e07a1f", "#1e7a3c", "#b42318", "#7a4ddb", "#0f8a8a", "#c2418f", "#6b6b66", "#a15c00", "#3d8bfd", "#5c7c2a", "#8c5a3c", "#4b5563", "#d4a017", "#2f4858"];

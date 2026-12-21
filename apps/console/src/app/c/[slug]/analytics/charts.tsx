@@ -1,10 +1,10 @@
 "use client";
+import { PALETTE } from "@/lib/reporting";
 import {
   Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 
 // FLO.OS palette: distinct, readable on white, same order everywhere so a source keeps its color.
-export const PALETTE = ["#1f5eff", "#e07a1f", "#1e7a3c", "#b42318", "#7a4ddb", "#0f8a8a", "#c2418f", "#6b6b66", "#a15c00", "#3d8bfd", "#5c7c2a", "#8c5a3c", "#4b5563", "#d4a017", "#2f4858"];
 const usd0 = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const usd = (n: number) => (Math.abs(n) >= 1000 ? usd0(n) : `$${n.toFixed(2)}`);
 
