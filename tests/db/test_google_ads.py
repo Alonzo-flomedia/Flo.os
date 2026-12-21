@@ -39,7 +39,7 @@ def store(conn, cid, days, start, end, secret=SECRET):
 def test_choose_account_needs_a_customer_id(conn):
     cid = connect(conn)
     for bad in ["123", "123-456-7890", "1234567890:12", "abc"]:
-        with pytest.raises(psycopg.errors.InvalidParameterValue):
+        with pytest.raises(psycopg.errors.InvalidParameterValue), conn.transaction():
             rows(conn, "select public.select_connection_account(%s, %s)", (cid, bad))
     rows(conn, "select public.select_connection_account(%s, %s)", (cid, "1234567890:9876543210"))
     assert rows(conn, "select status::text from public.connections where id = %s", (cid,)) == [("active",)]
@@ -69,9 +69,9 @@ def test_rows_outside_the_period_refused(conn):
 def test_no_writes_without_the_secret(conn):
     cid = connect(conn)
     rows(conn, "select public.select_connection_account(%s, %s)", (cid, "1234567890"))
-    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+    with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
         store(conn, cid, [day("2026-12-01")], "2026-12-01", "2026-12-01", secret="x" * 48)
-    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+    with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
         conn.execute("insert into public.google_ads_daily (connection_id, client_id, day, campaign_id) "
                      "values (%s, %s, '2026-12-01', '1')", (cid, CLIENT_A))
 
