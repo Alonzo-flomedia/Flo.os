@@ -40,3 +40,18 @@ Level 3 of ADR 0004, for client websites built on Base44.
   be included in a publish.
 - **Not yet:** drafting by FLO.OS itself (needs an AI key and its own review), new pages, and
   other site builders.
+
+## Phase 2: code (2026-12-20)
+
+- **Wider reach.** A fix may change any file under `src/`, `public/` or `scripts/` (one level),
+  plus `index.html`, `package.json` and `vite.config.js`, and may create a new file (`kind =
+  'create'`, undone by deleting it).
+- **Still locked, whatever is approved:** `base44/` (server functions, data models, workflows),
+  `src/api/`, and any path naming sign-in, admin, secrets, tokens, payments, lead forms,
+  conversion tracking or attribution. Mistakes there break leads or ad tracking silently.
+- **Build check.** After every apply and undo, the console builds the site in Base44's workspace
+  (into a throwaway folder). Changes to build scripts, `package.json` or `vite.config.js` run the
+  full build with its generators; others run the bundler only. If it fails, the change is taken
+  back out and the fix fails with the build's output, so a broken site can't be published.
+- **Not covered:** Base44's SEO settings. Their documented API sets one title per page *type*, so
+  unique titles per address need either code that does it or a separate step.

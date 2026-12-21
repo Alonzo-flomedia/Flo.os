@@ -69,7 +69,40 @@ export const editFile = (token: string, appId: string, path: string, edits: Edit
     token, "POST", `/apps/${appId}/sandbox-bridge/edit_file`,
     { path, edits: edits.map((e) => ({ old_text: e.old_text, new_text: e.new_text })), dry_run: dryRun });
 
-export const deploy = (token: string, appId: string, checkpointId: string) =>
+/** Creates a new file; refuses if it already exists. */
+export const createFile = (token: string, appId: string, path: string, content: string) =>
+  b44<{ path: string; created: boolean }>(token, "POST", `/apps/${appId}/sandbox-bridge/write_file`,
+    { path, content, overwrite: false });
+
+export type RunResult = { stdout: string; stderr: string; exit_code: number; truncated: boolean };
+const runCommand = (token: string, appId: string, command: string, timeoutMs = 300_000) =>
+  b44<RunResult>(token, "POST", `/apps/${appId}/sandbox-bridge/run_command`, { command, timeout_ms: timeoutMs });
+
+// Paths reach the shell only after both the database check and this one: plain characters only.
+const SAFE_PATH = /^[A-Za-z0-9_./-]+$/;
+const shellPath = (p: string) => {
+  if (!SAFE_PATH.test(p) || p.includes("..") || p.startsWith("/")) throw new Error(`unsafe path ${p}`);
+  return `'${p}'`;
+};
+
+/** Deletes a file FLO.OS created (undoing a "create" fix). */
+export async function removeFile(token: string, appId: string, path: string) {
+  const r = await runCommand(token, appId, `rm -- ${shellPath(path)}`, 60_000);
+  if (r.exit_code !== 0) throw new Error(`Couldn't delete ${path}: ${(r.stderr || r.stdout).slice(-300)}`);
+}
+
+/** Builds the site in Base44's workspace into a throwaway folder. Changes to build scripts or
+ * package.json run the full build (with its generators); anything else runs the bundler only.
+ * Returns null when it builds, or the end of the build's output when it doesn't. */
+export async function buildCheck(token: string, appId: string, fullBuild: boolean): Promise<string | null> {
+  const out = "--outDir /tmp/flo-os-build-check --emptyOutDir --logLevel error";
+  const cmd = fullBuild ? `npm run build -- ${out} 2>&1 | tail -n 40; exit \${PIPESTATUS[0]}`
+    : `npx vite build ${out} 2>&1 | tail -n 40; exit \${PIPESTATUS[0]}`;
+  const r = await runCommand(token, appId, cmd);
+  return r.exit_code === 0 ? null : (r.stdout + r.stderr).slice(-1500) || `build exited with ${r.exit_code}`;
+}
+
+export const deploy =(token: string, appId: string, checkpointId: string) =>
   b44<{ checkpoint_id: string | null; deployed_at: string; share_url?: string | null; app_url: string | null }>(
     token, "POST", `/apps/${appId}/deploy`, { checkpoint_id: checkpointId });
 

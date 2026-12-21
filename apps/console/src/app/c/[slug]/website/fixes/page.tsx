@@ -29,7 +29,7 @@ type Fix = {
   id: number; title: string; reason: string | null; page_url: string | null; file_path: string;
   edits: { old_text: string; new_text: string }[]; status: string; proposed_by: string; created_at: string;
   approved_at: string | null; applied_at: string | null; published_at: string | null; undone_at: string | null;
-  rejected_at: string | null; updated_at: string; diff: string | null; error: string | null;
+  rejected_at: string | null; updated_at: string; diff: string | null; error: string | null; kind: "edit" | "create";
 };
 
 const LABEL: Record<string, string> = {
@@ -57,7 +57,12 @@ function FixCard({ f, slug, tz }: { f: Fix; slug: string; tz: string }) {
       {f.reason && <p>{f.reason}</p>}
       {f.error && <p className="banner">{f.error}</p>}
 
-      {f.edits.map((e, i) => (
+      {f.kind === "create" ? (
+        <details open={f.edits[0].new_text.length < 1500}>
+          <summary className="fine">New file ({f.edits[0].new_text.split("\n").length} lines)</summary>
+          <pre style={{ ...box, background: "#e9f7ee", maxHeight: 480, overflow: "auto" }}>{f.edits[0].new_text}</pre>
+        </details>
+      ) : f.edits.map((e, i) => (
         <div key={i} style={{ margin: "8px 0" }}>
           <div className="fine">Change {f.edits.length > 1 ? `${i + 1} of ${f.edits.length}` : ""}: now</div>
           <div style={{ ...box, background: "#fdecec" }}>{e.old_text}</div>
@@ -100,7 +105,7 @@ export default async function WebsiteFixes({ params, searchParams }: {
     supabase.from("connections").select("id, status, external_account_id")
       .eq("client_id", client.id).eq("provider", "base44").eq("status", "active").limit(1).maybeSingle(),
     supabase.from("site_edits")
-      .select("id, title, reason, page_url, file_path, edits, status, proposed_by, created_at, approved_at, applied_at, published_at, undone_at, rejected_at, updated_at, diff, error")
+      .select("id, title, reason, page_url, file_path, edits, status, proposed_by, created_at, approved_at, applied_at, published_at, undone_at, rejected_at, updated_at, diff, error, kind")
       .eq("client_id", client.id).order("id", { ascending: false }).limit(200),
   ]);
   if (error) throw new Error(error.message);
@@ -132,7 +137,7 @@ export default async function WebsiteFixes({ params, searchParams }: {
       ) : (
         <section className="card">
           <h3>How this works</h3>
-          <p className="fine">1. Each fix below waits for your approval. 2. <b>Approve and apply</b> saves a restore point in Base44 and changes only the exact text shown; the live site stays the same. 3. <b>Preview</b> the site, then <b>Publish</b> to take every applied fix live together. Any fix can be undone.</p>
+          <p className="fine">1. Each fix below waits for your approval. 2. <b>Approve and apply</b> saves a restore point in Base44, makes only the change shown, and builds the site to check it still works (if not, the change is taken back out); the live site stays the same. 3. <b>Preview</b> the site, then <b>Publish</b> to take every applied fix live together. Any fix can be undone.</p>
           <div className="row" style={{ gap: 8 }}>
             <form action={previewSite} target="_blank"><input type="hidden" name="slug" value={slug} /><button className="link">Preview the site (opens Base44&apos;s preview)</button></form>
           </div>

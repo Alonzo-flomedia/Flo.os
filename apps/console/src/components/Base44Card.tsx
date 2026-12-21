@@ -20,7 +20,7 @@ export function Base44Card({ slug, staff, conn, open, msg }: {
     <div className={`level ${live ? "on" : ""}`} id="base44">
       <b>Level 3 · Website editing (Base44)</b>{" "}
       <span className={`pill ${live ? "active" : "pending"}`}>{live ? "Connected" : "Not connected"}</span>
-      <p className="fine">FLO.OS drafts title, description and content fixes. Each one waits for your approval, you preview it, and only then publish it. Every fix can be undone. Sign-in, forms&apos; code and site settings can&apos;t be touched.</p>
+      <p className="fine">FLO.OS drafts content and code fixes. Each one waits for your approval, is build-checked when applied, and you preview it before you publish. Every fix can be undone. Sign-in, lead forms, conversion tracking and server code can&apos;t be touched.</p>
       {msg && MESSAGES[msg] && <p className="fine"><b>{MESSAGES[msg]}</b></p>}
       {!live ? (
         staff ? <Base44ConnectForm slug={slug} /> : <p className="fine">Flo Media connects this for you.</p>

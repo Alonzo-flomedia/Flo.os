@@ -2,7 +2,7 @@ import "server-only";
 import { unseal } from "./crypto";
 import { schedulerDb, schedulerSecret } from "./collector";
 import {
-  Base44Error, createCheckpoint, deploy, editFile, getApp, FLO_PREFIX, type Edit,
+  Base44Error, buildCheck, createCheckpoint, createFile, deploy, editFile, getApp, FLO_PREFIX, removeFile, type Edit,
 } from "./base44";
 
 // Carries out a step a person started in the console (ADR 0008). The database has already moved
@@ -11,10 +11,11 @@ import {
 
 export type SiteEditRow = {
   id: number; client_id: string; connection_id: string; status: string; file_path: string;
-  edits: Edit[]; title: string; checkpoint_after: string | null; was_published: boolean;
+  edits: Edit[]; title: string; checkpoint_after: string | null; was_published: boolean; kind: "edit" | "create";
 };
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : "Base44 step failed");
+const fullBuild = (path: string) => path.startsWith("scripts/") || path === "package.json" || path === "vite.config.js";
 
 export async function base44Token(connectionId: string) {
   const { data, error } = await schedulerDb().rpc("scheduler_base44_target", {
@@ -43,19 +44,39 @@ async function record(p: Record<string, unknown>) {
   if (error) throw new Error(`record failed: ${error.message}`);
 }
 
-/** Approved: save a restore point, make the exact text changes, save the result. Nothing is published. */
+const reversed = (edits: Edit[]) => [...edits].reverse().map((e) => ({ old_text: e.new_text, new_text: e.old_text }));
+
+/** Puts a fix's change in place (or takes it back out). Returns the diff for an edit. */
+async function change(token: string, appId: string, row: SiteEditRow, undo: boolean): Promise<string> {
+  if (row.kind === "create") {
+    if (undo) { await removeFile(token, appId, row.file_path); return ""; }
+    await createFile(token, appId, row.file_path, row.edits[0].new_text);
+    return `new file ${row.file_path}`;
+  }
+  return (await editFile(token, appId, row.file_path, undo ? reversed(row.edits) : row.edits)).diff;
+}
+
+/** Approved: dry run, restore point, the change, a build check (the change is taken back out if
+ * the site doesn't build), and a second restore point. Nothing is published. */
 export async function applyEdit(row: SiteEditRow) {
   let before: string | null = null;
   try {
     const { appId, token } = await base44Token(row.connection_id);
-    await editFile(token, appId, row.file_path, row.edits, true);           // all text still there?
+    if (row.kind === "edit") await editFile(token, appId, row.file_path, row.edits, true);   // text still there?
     before = (await createCheckpoint(token, appId, `${FLO_PREFIX}: before fix #${row.id}`)).checkpoint_id;
-    const done = await editFile(token, appId, row.file_path, row.edits);
+    const diff = await change(token, appId, row, false);
+    const broken = await buildCheck(token, appId, fullBuild(row.file_path)).catch((e) => `build check failed to run: ${msg(e)}`);
+    if (broken) {
+      await change(token, appId, row, true);
+      throw new Error(`The site didn't build with this fix, so it was taken back out. Nothing else changed.\n${broken}`);
+    }
     const after = (await createCheckpoint(token, appId, `${FLO_PREFIX} fix #${row.id}: ${row.title}`)).checkpoint_id;
-    await record({ p_edit: row.id, p_ok: true, p_checkpoint: after, p_checkpoint_before: before, p_diff: done.diff });
+    await record({ p_edit: row.id, p_ok: true, p_checkpoint: after, p_checkpoint_before: before, p_diff: diff });
   } catch (e) {
-    const text = e instanceof Base44Error && e.status === 400
-      ? "The page's current text doesn't match this fix any more (the site changed since it was written). Nothing was changed. Ask for a fresh draft."
+    const text = e instanceof Base44Error && (e.status === 400 || e.status === 409)
+      ? (row.kind === "create"
+        ? "That file already exists, so nothing was created. Ask for a fresh draft."
+        : "The page's current text doesn't match this fix any more (the site changed since it was written). Nothing was changed. Ask for a fresh draft.")
       : msg(e);
     await record({ p_edit: row.id, p_ok: false, p_checkpoint_before: before, p_error: text });
   }
@@ -73,18 +94,23 @@ export async function publishSite(ids: number[], connectionId: string, userId: s
   }
 }
 
-/** Undo: put the old text back exactly; if the fix was live, publish the site again. */
+/** Undo: put the old text back exactly (or delete the created file); if the fix was live,
+ * publish the site again. */
 export async function undoEdit(row: SiteEditRow, userId: string) {
   try {
     const { appId, token } = await base44Token(row.connection_id);
-    const reverse = [...row.edits].reverse().map((e) => ({ old_text: e.new_text, new_text: e.old_text }));
     try {
-      await editFile(token, appId, row.file_path, reverse);
+      await change(token, appId, row, true);
     } catch (e) {
       if (e instanceof Base44Error && e.status === 400) {
         throw new Error(`The text was changed again after this fix, so FLO.OS can't undo it safely. In Base44's version history, restore "${FLO_PREFIX}: before fix #${row.id}" if needed.`);
       }
       throw e;
+    }
+    const broken = await buildCheck(token, appId, fullBuild(row.file_path)).catch((e) => `build check failed to run: ${msg(e)}`);
+    if (broken) {
+      await change(token, appId, row, false);
+      throw new Error(`The site didn't build with this fix taken out (something else now depends on it), so it was left in.\n${broken}`);
     }
     const cp = (await createCheckpoint(token, appId, `${FLO_PREFIX} undo fix #${row.id}`)).checkpoint_id;
     if (row.was_published) await deploy(token, appId, cp);

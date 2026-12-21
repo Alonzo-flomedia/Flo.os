@@ -89,7 +89,8 @@ def test_draft_needs_a_connection(conn):
 
 
 @pytest.mark.parametrize("path", ["src/data/services.js", "src/pages/About.jsx", "src/components/x/Hero.jsx",
-                                  "public/llms.txt", "index.html"])
+                                  "public/llms.txt", "index.html", "src/lib/seo.js", "src/App.jsx",
+                                  "public/a/b/index.html", "scripts/prerender.cjs", "package.json", "vite.config.js"])
 def test_content_paths_allowed(conn, path):
     act_as(conn, ADMIN)
     connect(conn)
@@ -97,8 +98,11 @@ def test_content_paths_allowed(conn, path):
 
 
 @pytest.mark.parametrize("path", ["base44/functions/x/entry.ts", "src/lib/leadForm.js", "src/pages/Login.jsx",
-                                  "src/components/MfaFlow.jsx", "src/pages/../lib/a.js", "package.json",
-                                  "src/api/base44Client.js", "public/a/b.txt", "src/pages/AdminProjects.jsx"])
+                                  "src/components/MfaFlow.jsx", "src/pages/../lib/a.js", "src/api/base44Client.js",
+                                  "src/pages/AdminProjects.jsx", "src/lib/conversions.js", "src/lib/attribution.js",
+                                  "src/components/x/QuoteForm.jsx", "src/lib/AuthContext.jsx", "scripts/a/b.cjs",
+                                  ".env.local", "src//x.js", "base44/entities/User.jsonc", "package-lock.json",
+                                  "src/x.env", "/etc/passwd", "src/a b.js"])
 def test_other_paths_refused(conn, path):
     act_as(conn, ADMIN)
     connect(conn)
@@ -114,6 +118,22 @@ def test_edit_shape_checked(conn, edits):
     connect(conn)
     conn.execute("reset role")
     raises(conn, BadValue, DRAFT, ("src/data/a.js", json.dumps(edits)))
+
+
+CREATE = ("select app.draft_site_edit('acme-remodeling', 'New page', 'r', null, 'public/x/index.html', %s, "
+          "'claude', %s)")
+
+
+def test_create_fix_holds_one_new_file(conn):
+    act_as(conn, ADMIN)
+    connect(conn)
+    conn.execute("reset role")
+    fix = rows(conn, CREATE, (json.dumps([{"new_text": "<p>hi</p>"}]), "create"))[0][0]
+    for bad in ([{"new_text": ""}], [{"old_text": "a", "new_text": "b"}], [{"new_text": "a"}, {"new_text": "b"}]):
+        raises(conn, BadValue, CREATE, (json.dumps(bad), "create"))
+    raises(conn, BadValue, CREATE, (json.dumps([{"new_text": "a"}]), "delete"))
+    act_as(conn, ADMIN)
+    assert rows(conn, "select kind from public.decide_site_edit(%s, 'approve')", (fix,)) == [("create",)]
 
 
 def test_only_staff_of_that_client_see_and_decide(conn):
