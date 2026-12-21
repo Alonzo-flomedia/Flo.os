@@ -1,16 +1,24 @@
 import "server-only";
 import { dayIn, shiftDay } from "@/lib/time";
 
-// Read-only Google access for the SEO module. Each provider gets its own consent.
-export const GOOGLE_PROVIDERS = ["search_console", "ga4"] as const;
+// Read-only Google access. Each provider gets its own consent.
+// SEO module: Search Console + Analytics. Paid media: Google Ads.
+export const SEO_PROVIDERS = ["search_console", "ga4"] as const;
+export const GOOGLE_PROVIDERS = ["search_console", "ga4", "google_ads"] as const;
 export type GoogleProvider = (typeof GOOGLE_PROVIDERS)[number];
+export type SeoProvider = (typeof SEO_PROVIDERS)[number];
 export const isGoogleProvider = (p: unknown): p is GoogleProvider =>
   GOOGLE_PROVIDERS.includes(p as GoogleProvider);
 
 export const GOOGLE_SCOPES: Record<GoogleProvider, string> = {
   search_console: "https://www.googleapis.com/auth/webmasters.readonly",
   ga4: "https://www.googleapis.com/auth/analytics.readonly",
+  // Google offers no read-only Ads scope; FLO.OS only ever sends search (read) requests.
+  google_ads: "https://www.googleapis.com/auth/adwords",
 };
+
+/** Where each provider's card lives in the console. */
+export const providerPage = (p: string) => (p === "google_ads" ? "paid-media" : "seo");
 
 export const googleConfigured = () =>
   Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.TOKEN_ENCRYPTION_KEY);
@@ -196,3 +204,106 @@ export async function analyticsTop(token: string, property: string, start: strin
 
 export const isoDay = (d: Date) => dayIn(d);
 export const daysAgo = (n: number) => shiftDay(dayIn(), -n); // Pacific calendar days
+
+// ---------------------------------------------------------------------------
+// Google Ads (read only: only GoogleAdsService search requests, never mutate).
+// Access level belongs to the Cloud project behind GOOGLE_CLIENT_ID; developer tokens are retired.
+// ---------------------------------------------------------------------------
+const ADS = "https://googleads.googleapis.com/v26";
+
+/** "1234567890" or "1234567890:9876543210" (customer : manager it's reached through). */
+export function parseAdsAccount(id: string) {
+  const m = /^([0-9]{10})(?::([0-9]{10}))?$/.exec(id);
+  if (!m) throw new Error("Not a Google Ads account id");
+  return { customer: m[1], login: m[2] ?? null };
+}
+const dashed = (id: string) => `${id.slice(0, 3)}-${id.slice(3, 6)}-${id.slice(6)}`;
+
+async function adsSearch<T>(token: string, customer: string, login: string | null, query: string): Promise<T[]> {
+  const res = await fetch(`${ADS}/customers/${customer}/googleAds:searchStream`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`, "content-type": "application/json",
+      ...(login ? { "login-customer-id": login } : {}),
+    },
+    body: JSON.stringify({ query }),
+    cache: "no-store",
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    const e = Array.isArray(json) ? json[0]?.error : json?.error;
+    const detail = e?.details?.[0]?.errors?.[0]?.message;
+    throw new Error(`Google Ads: ${detail ?? e?.message ?? `error ${res.status}`}`);
+  }
+  return (Array.isArray(json) ? json : []).flatMap((chunk: { results?: T[] }) => chunk.results ?? []);
+}
+
+/** Ad accounts this Google login can read: its own accounts, plus client accounts under a manager. */
+export async function listAdsAccounts(token: string): Promise<Option[]> {
+  const res = await fetch(`${ADS}/customers:listAccessibleCustomers`, {
+    headers: { authorization: `Bearer ${token}` }, cache: "no-store",
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Google Ads: ${json?.error?.message ?? `error ${res.status}`}`);
+  const ids = ((json.resourceNames ?? []) as string[]).map((r) => r.split("/")[1]).filter((x) => /^[0-9]{10}$/.test(x)).slice(0, 20);
+
+  const out: Option[] = [];
+  const seen = new Set<string>();
+  type Cust = { customer: { id: string; descriptiveName?: string; manager?: boolean } };
+  type Child = { customerClient: { id: string; descriptiveName?: string; manager?: boolean; status?: string } };
+  for (const id of ids) {
+    let me: Cust["customer"] | undefined;
+    try {
+      me = (await adsSearch<Cust>(token, id, null, "SELECT customer.id, customer.descriptive_name, customer.manager FROM customer LIMIT 1"))[0]?.customer;
+    } catch { continue; } // cancelled or not enabled accounts can't be read
+    if (!me) continue;
+    if (!me.manager) {
+      if (!seen.has(id)) { seen.add(id); out.push({ id, label: `${me.descriptiveName || "Unnamed account"} (${dashed(id)})` }); }
+      continue;
+    }
+    try {
+      const kids = await adsSearch<Child>(token, id, id,
+        "SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.status " +
+        "FROM customer_client WHERE customer_client.level = 1 AND customer_client.manager = FALSE");
+      for (const k of kids) {
+        const c = k.customerClient;
+        if (c.status && c.status !== "ENABLED") continue;
+        if (seen.has(c.id)) continue;
+        seen.add(c.id);
+        out.push({ id: `${c.id}:${id}`, label: `${c.descriptiveName || "Unnamed account"} (${dashed(c.id)}) · via ${me.descriptiveName || dashed(id)}` });
+      }
+    } catch { /* a manager with no readable clients */ }
+  }
+  return out.sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** Daily results per campaign for the period (account's own time zone and currency). */
+export async function adsDaily(token: string, account: string, start: string, end: string): Promise<DayRow[]> {
+  const { customer, login } = parseAdsAccount(account);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) throw new Error("bad date");
+  type R = {
+    segments: { date: string };
+    campaign: { id: string; name?: string; status?: string; advertisingChannelType?: string };
+    customer?: { currencyCode?: string };
+    metrics?: { costMicros?: string; impressions?: string; clicks?: string; conversions?: number; conversionsValue?: number };
+  };
+  const rows = await adsSearch<R>(token, customer, login,
+    "SELECT segments.date, campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, " +
+    "customer.currency_code, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, " +
+    `metrics.conversions_value FROM campaign WHERE segments.date BETWEEN '${start}' AND '${end}'`);
+  return rows
+    .map((r) => ({
+      day: r.segments.date,
+      campaign_id: r.campaign.id,
+      campaign_name: r.campaign.name ?? "",
+      campaign_status: r.campaign.status ?? null,
+      channel: r.campaign.advertisingChannelType ?? null,
+      currency: r.customer?.currencyCode ?? null,
+      cost: Math.round(Number(r.metrics?.costMicros ?? 0) / 10_000) / 100,
+      impressions: Number(r.metrics?.impressions ?? 0),
+      clicks: Number(r.metrics?.clicks ?? 0),
+      conversions: Math.round(Number(r.metrics?.conversions ?? 0) * 100) / 100,
+      conversions_value: Math.round(Number(r.metrics?.conversionsValue ?? 0) * 100) / 100,
+    }))
+    .filter((r) => r.cost > 0 || r.impressions > 0 || r.clicks > 0 || r.conversions > 0);
+}

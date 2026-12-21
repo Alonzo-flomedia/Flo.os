@@ -35,7 +35,7 @@ def test_cannot_connect_someone_elses_client(conn, user):
 def test_only_google_read_providers_allowed(conn):
     act_as(conn, OWNER_A)
     with pytest.raises(psycopg.errors.InvalidParameterValue):
-        connect(conn, CLIENT_A, provider="google_ads")
+        connect(conn, CLIENT_A, provider="meta_ads")
 
 
 def test_reconnect_reuses_the_connection(conn):

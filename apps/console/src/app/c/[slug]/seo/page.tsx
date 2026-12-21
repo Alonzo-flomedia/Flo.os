@@ -1,7 +1,7 @@
 import { getClientContext, requireUser } from "@/lib/access";
 import { googleConnections, tokenFor, type ConnRow } from "@/lib/connections";
 import {
-  googleConfigured, listProperties, listSites, type GoogleProvider, type Option,
+  googleConfigured, listProperties, listSites, type SeoProvider as GoogleProvider, type Option,
 } from "@/lib/google";
 import { loadStored, type StoredAnalytics, type StoredSearch } from "@/lib/seo-store";
 import { chooseAccount, disconnect, refresh } from "./actions";

@@ -1,0 +1,34 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { requireUser } from "@/lib/access";
+import { collectFor } from "@/lib/collect-now";
+import { unseal } from "@/lib/crypto";
+import { revoke } from "@/lib/google";
+
+const done = (form: FormData) => revalidatePath(`/c/${String(form.get("slug"))}/paid-media`);
+
+export async function chooseAdsAccount(form: FormData) {
+  const { supabase } = await requireUser();
+  const connection = String(form.get("connection"));
+  const { error } = await supabase.rpc("select_connection_account", {
+    p_connection: connection, p_account: String(form.get("account") ?? ""),
+  });
+  if (error) throw new Error("Couldn't save that choice.");
+  try { await collectFor(connection); } catch { /* shown on the card via last_error */ }
+  done(form);
+}
+
+export async function refreshAds(form: FormData) {
+  try { await collectFor(String(form.get("connection"))); } catch { /* recorded as last_error */ }
+  done(form);
+}
+
+export async function disconnectAds(form: FormData) {
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase.rpc("disconnect_connection", { p_connection: String(form.get("connection")) });
+  if (error) throw new Error("Couldn't disconnect.");
+  if (typeof data === "string") {
+    try { await revoke(unseal(data)); } catch { /* token already gone */ }
+  }
+  done(form);
+}

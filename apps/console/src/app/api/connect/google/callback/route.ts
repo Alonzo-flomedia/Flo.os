@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireUser } from "@/lib/access";
 import { seal } from "@/lib/crypto";
-import { callbackPath, emailFromIdToken, exchangeCode, GOOGLE_SCOPES, isGoogleProvider, revoke } from "@/lib/google";
+import { callbackPath, emailFromIdToken, exchangeCode, GOOGLE_SCOPES, isGoogleProvider, providerPage, revoke } from "@/lib/google";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   try { pending = JSON.parse(req.cookies.get("flo_oauth")?.value ?? "null"); } catch { pending = null; }
 
   const done = (err?: string) => {
-    const path = pending ? `/c/${encodeURIComponent(pending.slug)}/seo` : "/";
+    const path = pending ? `/c/${encodeURIComponent(pending.slug)}/${providerPage(pending.provider)}` : "/";
     const res = NextResponse.redirect(new URL(`${path}${err ? `?error=${err}` : ""}`, req.url));
     res.cookies.set("flo_oauth", "", { path: "/api/connect/google", maxAge: 0 });
     return res;

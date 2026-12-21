@@ -10,10 +10,10 @@ export type ConnRow = {
   status: "pending" | "active" | "error" | "disabled"; last_synced_at: string | null; last_error: string | null;
 };
 
-export async function googleConnections(db: DB, clientId: string) {
+export async function googleConnections(db: DB, clientId: string, providers: GoogleProvider[] = ["search_console", "ga4"]) {
   const { data, error } = await db.from("connections")
     .select("id, provider, external_account_id, status, last_synced_at, last_error")
-    .eq("client_id", clientId).in("provider", ["search_console", "ga4"]);
+    .eq("client_id", clientId).in("provider", providers);
   if (error) throw new Error(error.message);
   return new Map((data as ConnRow[]).map((c) => [c.provider, c]));
 }

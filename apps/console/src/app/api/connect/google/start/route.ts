@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { requireUser } from "@/lib/access";
-import { authUrl, callbackPath, googleConfigured, isGoogleProvider } from "@/lib/google";
+import { authUrl, callbackPath, googleConfigured, isGoogleProvider, providerPage } from "@/lib/google";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   const slug = req.nextUrl.searchParams.get("client") ?? "";
   const provider = req.nextUrl.searchParams.get("provider");
   const back = (err?: string) =>
-    NextResponse.redirect(new URL(`/c/${encodeURIComponent(slug)}/seo${err ? `?error=${err}` : ""}`, req.url));
+    NextResponse.redirect(new URL(`/c/${encodeURIComponent(slug)}/${providerPage(provider ?? "")}${err ? `?error=${err}` : ""}`, req.url));
 
   if (!isGoogleProvider(provider)) return back("provider");
   if (!googleConfigured()) return back("not_configured");
