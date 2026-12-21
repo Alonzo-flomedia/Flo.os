@@ -5,6 +5,7 @@ import { isGoogleProvider } from "./google";
 
 const TABLE = {
   search_console: "search_console_daily", ga4: "ga4_daily", google_ads: "google_ads_daily", meta_ads: "meta_ads_daily",
+  google_business_profile: "gbp_daily",
 } as const;
 const collectable = (p: unknown): p is keyof typeof TABLE => isGoogleProvider(p) || p === "meta_ads";
 

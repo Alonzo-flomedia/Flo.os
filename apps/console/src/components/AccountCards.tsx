@@ -8,7 +8,6 @@ export const PAID_MEDIA: Card[] = [
 ];
 
 export const OTHER: Card[] = [
-  { name: "Google Business Profile", what: "Calls, direction requests, website clicks and reviews from Maps.", needs: "Google Business Profile API access request." },
   { name: "Rhino Ranks", what: "Links built for the client, tracked against search results.", needs: "Order reports (no public API), imported on a schedule." },
 ];
 

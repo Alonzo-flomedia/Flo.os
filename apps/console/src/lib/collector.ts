@@ -3,7 +3,8 @@ import { createClient as createAnon } from "@supabase/supabase-js";
 import { unseal } from "./crypto";
 import { crawlSite } from "./crawler";
 import {
-  accessToken, adsAccountName, adsDaily, analyticsDaily, analyticsTop, daysAgo, searchDaily, searchTop, type GoogleProvider,
+  accessToken, adsAccountName, adsDaily, analyticsDaily, analyticsTop, daysAgo, gbpDaily, gbpReviews, searchDaily, searchTop,
+  type GoogleProvider,
 } from "./google";
 import { metaAccountName, metaDaily } from "./meta";
 
@@ -49,6 +50,24 @@ export async function collect(t: CollectTarget): Promise<number> {
       return Number(data ?? 0);
     }
     const token = await accessToken(unseal(t.ciphertext));
+    if (t.provider === "google_business_profile") {
+      // Google revises recent days: first run backfills 90 days, later runs re-pull 14.
+      const end = daysAgo(1), start = daysAgo(t.has_history ? 14 : 90);
+      const [days, rv] = await Promise.all([
+        gbpDaily(token, t.external_account_id, start, end),
+        gbpReviews(token, t.external_account_id),
+      ]);
+      const { error: rerr } = await db.rpc("store_gbp_reviews", {
+        p_connection: t.connection_id, p_profile: rv.profile, p_reviews: rv.reviews, p_secret: secret,
+      });
+      if (rerr) throw new Error(`store failed: ${rerr.message}`);
+      const { data, error } = await db.rpc("store_google_snapshot", {
+        p_connection: t.connection_id, p_days: days, p_top: rv.profile.title ? [{ key: rv.profile.title }] : [],
+        p_period_start: start, p_period_end: end, p_secret: secret,
+      });
+      if (error) throw new Error(`store failed: ${error.message}`);
+      return Number(data ?? 0);
+    }
     if (t.provider === "google_ads") {
       // First run backfills 90 days; later runs re-pull 30 (conversions keep arriving for weeks).
       const end = daysAgo(1), start = daysAgo(t.has_history ? 30 : 90);

@@ -5,8 +5,10 @@ import {
 } from "@/lib/google";
 import { loadStored, type StoredAnalytics, type StoredSearch } from "@/lib/seo-store";
 import { chooseAccount, disconnect, refresh } from "./actions";
+import { BusinessProfile } from "./BusinessProfile";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 120;
 
 const INFO: Record<GoogleProvider, { title: string; what: string; pick: string }> = {
   search_console: {
@@ -30,6 +32,7 @@ const ERRORS: Record<string, string> = {
   google: "Google sign-in didn't complete. Please try again.",
   save: "Couldn't save the connection. Please try again.",
   provider: "Unknown connection type.",
+  taken: "That Business Profile location is already connected for this client.",
 };
 
 const n = (v: number) => Math.round(v).toLocaleString("en-US");
@@ -72,9 +75,9 @@ async function load(db: Awaited<ReturnType<typeof requireUser>>["supabase"], pro
 
 export default async function Seo({ params, searchParams }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; add?: string }>;
 }) {
-  const [{ slug }, { error }] = await Promise.all([params, searchParams]);
+  const [{ slug }, { error, add }] = await Promise.all([params, searchParams]);
   const { client } = await getClientContext(slug);
   const { supabase } = await requireUser();
   const configured = googleConfigured();
@@ -93,6 +96,9 @@ export default async function Seo({ params, searchParams }: {
           <Widget key={p} provider={p} card={cards[i]} slug={slug} configured={configured} />
         ))}
       </div>
+
+      <BusinessProfile db={supabase} clientId={client.id} slug={slug} tz={client.business_timezone}
+        configured={configured} adding={add === "gbp"} />
     </>
   );
 }

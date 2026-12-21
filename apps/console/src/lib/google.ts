@@ -4,7 +4,7 @@ import { dayIn, shiftDay } from "@/lib/time";
 // Read-only Google access. Each provider gets its own consent.
 // SEO module: Search Console + Analytics. Paid media: Google Ads.
 export const SEO_PROVIDERS = ["search_console", "ga4"] as const;
-export const GOOGLE_PROVIDERS = ["search_console", "ga4", "google_ads"] as const;
+export const GOOGLE_PROVIDERS = ["search_console", "ga4", "google_ads", "google_business_profile"] as const;
 export type GoogleProvider = (typeof GOOGLE_PROVIDERS)[number];
 export type SeoProvider = (typeof SEO_PROVIDERS)[number];
 export const isGoogleProvider = (p: unknown): p is GoogleProvider =>
@@ -15,10 +15,12 @@ export const GOOGLE_SCOPES: Record<GoogleProvider, string> = {
   ga4: "https://www.googleapis.com/auth/analytics.readonly",
   // Google offers no read-only Ads scope; FLO.OS only ever sends search (read) requests.
   google_ads: "https://www.googleapis.com/auth/adwords",
+  // Google offers no read-only Business Profile scope; FLO.OS only ever sends read (GET) requests.
+  google_business_profile: "https://www.googleapis.com/auth/business.manage",
 };
 
 /** Where each provider's card lives in the console. */
-export const providerPage = (p: string) => (p === "google_ads" ? "paid-media" : "seo");
+export const providerPage = (p: string) => (p === "google_ads" ? "paid-media" : "seo"); // Business Profile lives on SEO
 
 export const googleConfigured = () =>
   Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.TOKEN_ENCRYPTION_KEY);
@@ -314,4 +316,135 @@ export async function adsDaily(token: string, account: string, start: string, en
       conversions_value: Math.round(Number(r.metrics?.conversionsValue ?? 0) * 100) / 100,
     }))
     .filter((r) => r.cost > 0 || r.impressions > 0 || r.clicks > 0 || r.conversions > 0);
+}
+
+// ---------------------------------------------------------------------------
+// Google Business Profile (read only: GET requests only, never posts, replies or edits).
+// Needs Google's Basic API Access for the Cloud project; until then every call is refused.
+// A location is stored as "<account id>/<location id>".
+// ---------------------------------------------------------------------------
+export function parseGbpLocation(id: string) {
+  const m = /^([0-9]{1,30})\/([0-9]{1,30})$/.exec(id);
+  if (!m) throw new Error("Not a Business Profile location id");
+  return { account: m[1], location: m[2] };
+}
+
+async function gbpGet<T>(url: string, token: string): Promise<T> {
+  const res = await fetch(url, { headers: { authorization: `Bearer ${token}` }, cache: "no-store" });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg: string = json?.error?.message ?? "";
+    if (res.status === 429 || /quota/i.test(msg)) {
+      throw new Error("Google hasn't approved Business Profile access for FLO.OS yet (the request is under review). Data will start once it's approved.");
+    }
+    if (/has not been used|is disabled|not been enabled/i.test(msg)) {
+      throw new Error("A Business Profile API is switched off in the FLO OS Google Cloud project. Turn it on in APIs & Services → Library.");
+    }
+    throw new Error(`Business Profile: ${msg || `error ${res.status}`}`);
+  }
+  return json as T;
+}
+
+/** Locations this Google login manages, across all its Business Profile accounts. */
+export async function listGbpLocations(token: string): Promise<Option[]> {
+  type A = { accounts?: { name: string; accountName?: string }[]; nextPageToken?: string };
+  type L = { locations?: { name: string; title?: string; storefrontAddress?: { locality?: string; administrativeArea?: string } }[]; nextPageToken?: string };
+  const accounts: { id: string; name: string }[] = [];
+  let page = "";
+  for (let i = 0; i < 5; i++) {
+    const r = await gbpGet<A>(`https://mybusinessaccountmanagement.googleapis.com/v1/accounts?pageSize=20${page ? `&pageToken=${encodeURIComponent(page)}` : ""}`, token);
+    for (const a of r.accounts ?? []) {
+      const id = a.name.split("/")[1];
+      if (/^[0-9]{1,30}$/.test(id)) accounts.push({ id, name: a.accountName ?? "" });
+    }
+    if (!r.nextPageToken) break;
+    page = r.nextPageToken;
+  }
+  const out: Option[] = [];
+  const seen = new Set<string>();
+  for (const a of accounts.slice(0, 20)) {
+    let lp = "";
+    for (let i = 0; i < 5; i++) {
+      const r = await gbpGet<L>(`https://mybusinessbusinessinformation.googleapis.com/v1/accounts/${a.id}/locations` +
+        `?readMask=name,title,storefrontAddress&pageSize=100${lp ? `&pageToken=${encodeURIComponent(lp)}` : ""}`, token);
+      for (const l of r.locations ?? []) {
+        const loc = l.name.split("/")[1];
+        if (!/^[0-9]{1,30}$/.test(loc) || seen.has(loc)) continue;
+        seen.add(loc);
+        const place = [l.storefrontAddress?.locality, l.storefrontAddress?.administrativeArea].filter(Boolean).join(", ");
+        out.push({ id: `${a.id}/${loc}`, label: `${l.title || "Unnamed location"}${place ? ` · ${place}` : ""}` });
+      }
+      if (!r.nextPageToken) break;
+      lp = r.nextPageToken;
+    }
+  }
+  return out.sort((x, y) => x.label.localeCompare(y.label));
+}
+
+const GBP_METRICS: Record<string, string> = {
+  BUSINESS_IMPRESSIONS_DESKTOP_SEARCH: "search_views", BUSINESS_IMPRESSIONS_MOBILE_SEARCH: "search_views",
+  BUSINESS_IMPRESSIONS_DESKTOP_MAPS: "maps_views", BUSINESS_IMPRESSIONS_MOBILE_MAPS: "maps_views",
+  CALL_CLICKS: "calls", WEBSITE_CLICKS: "website_clicks", BUSINESS_DIRECTION_REQUESTS: "directions",
+  BUSINESS_CONVERSATIONS: "messages", BUSINESS_BOOKINGS: "bookings",
+};
+
+/** Daily profile results. Days Google has no numbers for yet are left out. */
+export async function gbpDaily(token: string, account: string, start: string, end: string): Promise<DayRow[]> {
+  const { location } = parseGbpLocation(account);
+  const [s, e] = [start, end].map((d) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+    if (!m) throw new Error("bad date");
+    return { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) };
+  });
+  const q = new URLSearchParams();
+  for (const k of Object.keys(GBP_METRICS)) q.append("dailyMetrics", k);
+  q.set("dailyRange.startDate.year", String(s.y)); q.set("dailyRange.startDate.month", String(s.m)); q.set("dailyRange.startDate.day", String(s.d));
+  q.set("dailyRange.endDate.year", String(e.y)); q.set("dailyRange.endDate.month", String(e.m)); q.set("dailyRange.endDate.day", String(e.d));
+  type R = { multiDailyMetricTimeSeries?: { dailyMetricTimeSeries?: {
+    dailyMetric: string; timeSeries?: { datedValues?: { date: { year: number; month: number; day: number }; value?: string }[] };
+  }[] }[] };
+  const r = await gbpGet<R>(`https://businessprofileperformance.googleapis.com/v1/locations/${location}:fetchMultiDailyMetricsTimeSeries?${q}`, token);
+  const days = new Map<string, DayRow>();
+  for (const group of r.multiDailyMetricTimeSeries ?? []) {
+    for (const series of group.dailyMetricTimeSeries ?? []) {
+      const col = GBP_METRICS[series.dailyMetric];
+      if (!col) continue;
+      for (const v of series.timeSeries?.datedValues ?? []) {
+        if (v.value === undefined) continue; // no number for that day
+        const day = `${v.date.year}-${String(v.date.month).padStart(2, "0")}-${String(v.date.day).padStart(2, "0")}`;
+        if (day < start || day > end) continue;
+        const row = days.get(day) ?? { day, search_views: 0, maps_views: 0, calls: 0, website_clicks: 0, directions: 0, messages: 0, bookings: 0 };
+        row[col] = Number(row[col] ?? 0) + Number(v.value);
+        days.set(day, row);
+      }
+    }
+  }
+  return [...days.values()].sort((a, b) => a.day.localeCompare(b.day));
+}
+
+export type GbpReview = { review_id: string; rating: number | null; comment: string; created_at: string | null; updated_at: string | null; replied: boolean };
+
+/** The location's name, overall score and latest reviews (up to 200). Reviewer names aren't kept. */
+export async function gbpReviews(token: string, account: string) {
+  const { account: acc, location } = parseGbpLocation(account);
+  const stars: Record<string, number> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
+  type R = { reviews?: { reviewId: string; starRating?: string; comment?: string; createTime?: string; updateTime?: string; reviewReply?: unknown }[];
+    averageRating?: number; totalReviewCount?: number; nextPageToken?: string };
+  const info = await gbpGet<{ title?: string }>(`https://mybusinessbusinessinformation.googleapis.com/v1/locations/${location}?readMask=title`, token);
+  const reviews: GbpReview[] = [];
+  let average: number | null = null, total: number | null = null, page = "";
+  for (let i = 0; i < 4; i++) {
+    const r = await gbpGet<R>(`https://mybusiness.googleapis.com/v4/accounts/${acc}/locations/${location}/reviews?pageSize=50` +
+      `&orderBy=${encodeURIComponent("updateTime desc")}${page ? `&pageToken=${encodeURIComponent(page)}` : ""}`, token);
+    if (i === 0) { average = r.averageRating ?? null; total = r.totalReviewCount ?? null; }
+    for (const x of r.reviews ?? []) {
+      reviews.push({
+        review_id: x.reviewId, rating: stars[x.starRating ?? ""] ?? null, comment: (x.comment ?? "").slice(0, 5000),
+        created_at: x.createTime ?? null, updated_at: x.updateTime ?? null, replied: Boolean(x.reviewReply),
+      });
+    }
+    if (!r.nextPageToken) break;
+    page = r.nextPageToken;
+  }
+  return { profile: { title: info.title ?? "", average_rating: average, total_reviews: total }, reviews };
 }

@@ -77,7 +77,7 @@ export default async function Integrations({ params, searchParams }: {
       <CallRailCard slug={slug} staff={staff} conn={(callrail ?? null) as CallRailConn | null}
                     report={(lastCallRun?.cursor_after ?? null) as CallRailReport | null} stored={callCount ?? 0}
                     tz={client.business_timezone} msg={callrailMsg} />
-      <AccountCards title="Local and links" cards={OTHER} />
+      <AccountCards title="Local and links" cards={OTHER} note="Google Business Profile connects on the SEO / search page." />
       <CrmCard slug={slug} staff={staff} conn={(crm ?? null) as CrmConn | null}
                report={(lastRun?.cursor_after ?? null) as CrmReport | null} groups={groupCount ?? 0} msg={crmMsg} tz={client.business_timezone} />
     </>
