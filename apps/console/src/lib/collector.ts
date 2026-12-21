@@ -5,6 +5,7 @@ import { crawlSite } from "./crawler";
 import {
   accessToken, adsAccountName, adsDaily, analyticsDaily, analyticsTop, daysAgo, searchDaily, searchTop, type GoogleProvider,
 } from "./google";
+import { metaAccountName, metaDaily } from "./meta";
 
 /** Server-held scheduler secret. Only server code (cron route, checked server actions) uses it. */
 export function schedulerSecret(): string {
@@ -20,7 +21,7 @@ export const schedulerDb = () =>
   });
 
 export type CollectTarget = {
-  connection_id: string; provider: GoogleProvider; external_account_id: string;
+  connection_id: string; provider: GoogleProvider | "meta_ads"; external_account_id: string;
   ciphertext: string; has_history: boolean;
 };
 
@@ -32,6 +33,21 @@ export async function collect(t: CollectTarget): Promise<number> {
   const db = schedulerDb();
   const secret = schedulerSecret();
   try {
+    if (t.provider === "meta_ads") {
+      // Meta system user keys are used directly (no refresh). Same windows as Google Ads.
+      const key = unseal(t.ciphertext);
+      const end = daysAgo(1), start = daysAgo(t.has_history ? 30 : 90);
+      const [days, name] = await Promise.all([
+        metaDaily(key, t.external_account_id, start, end),
+        metaAccountName(key, t.external_account_id).catch(() => ""),
+      ]);
+      const { data, error } = await db.rpc("store_google_snapshot", {
+        p_connection: t.connection_id, p_days: days, p_top: name ? [{ key: name }] : [],
+        p_period_start: start, p_period_end: end, p_secret: secret,
+      });
+      if (error) throw new Error(`store failed: ${error.message}`);
+      return Number(data ?? 0);
+    }
     const token = await accessToken(unseal(t.ciphertext));
     if (t.provider === "google_ads") {
       // First run backfills 90 days; later runs re-pull 30 (conversions keep arriving for weeks).

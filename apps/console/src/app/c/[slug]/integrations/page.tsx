@@ -73,7 +73,7 @@ export default async function Integrations({ params, searchParams }: {
   );
   const accounts = (
     <>
-      <AccountCards title="Paid media" cards={PAID_MEDIA} note="Google Ads connects on the Paid media page. These are also shown there." />
+      <AccountCards title="Paid media" cards={PAID_MEDIA} note="Google Ads and Meta connect on the Paid media page. These are also shown there." />
       <CallRailCard slug={slug} staff={staff} conn={(callrail ?? null) as CallRailConn | null}
                     report={(lastCallRun?.cursor_after ?? null) as CallRailReport | null} stored={callCount ?? 0}
                     tz={client.business_timezone} msg={callrailMsg} />

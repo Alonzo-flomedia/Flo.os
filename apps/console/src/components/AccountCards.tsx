@@ -4,7 +4,6 @@
 type Card = { name: string; what: string; needs: string };
 
 export const PAID_MEDIA: Card[] = [
-  { name: "Meta Business Suite", what: "Facebook and Instagram ad spend, leads and cost per lead.", needs: "Meta app review for ads read access." },
   { name: "Microsoft Ads", what: "Bing ad spend, clicks and conversions.", needs: "Microsoft Advertising developer token and Azure app." },
 ];
 
