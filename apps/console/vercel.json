@@ -3,6 +3,7 @@
   "crons": [
     { "path": "/api/cron/google-daily", "schedule": "0 10 * * *" },
     { "path": "/api/cron/website-weekly", "schedule": "30 10 * * *" },
-    { "path": "/api/cron/crm-daily", "schedule": "0 11 * * *" }
+    { "path": "/api/cron/crm-daily", "schedule": "0 11 * * *" },
+    { "path": "/api/cron/callrail-daily", "schedule": "30 11 * * *" }
   ]
 }

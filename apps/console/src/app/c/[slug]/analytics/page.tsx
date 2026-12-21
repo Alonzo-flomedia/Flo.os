@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CHANNEL_LABEL, GOAL_METRIC_LABEL, type Lead, type LeadChannel } from "@flo-os/contracts";
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
 import { goalProgress, loadSetup, periodRange, summarize, type Summary } from "@/lib/playbook";
+import { dayIn, shiftDay } from "@/lib/time";
 import { AddLead } from "./add-lead";
 import { deleteLead, updateLead } from "./actions";
 
@@ -42,6 +43,19 @@ export default async function LeadLedger({ params }: { params: Promise<{ slug: s
   const activeSources = setup.sources.filter((s) => s.active);
   const stages = setup.stages.map((k) => ({ key: k, label: setup.label(k) }));
   const apptWord = setup.label("booked");
+  // Calls (CallRail): only when this client has CallRail, so no empty numbers are shown.
+  const { data: callrail } = await supabase.from("connections").select("id")
+    .eq("client_id", client.id).eq("provider", "callrail").limit(1).maybeSingle();
+  const today = dayIn(new Date(), tz);
+  const { data: callRows } = callrail
+    ? await supabase.rpc("call_summary", { p_client: client.id, p_from: shiftDay(today, -89), p_to: today })
+    : { data: null };
+  type CallRow = { source: string; calls: number; first_time: number; answered: number; good_leads: number; avg_duration_s: number };
+  const calls = (callRows ?? []) as CallRow[];
+  const callTotal = calls.reduce((t, r) => ({ calls: t.calls + Number(r.calls), first: t.first + Number(r.first_time),
+    answered: t.answered + Number(r.answered), good: t.good + Number(r.good_leads) }), { calls: 0, first: 0, answered: 0, good: 0 });
+  const mins = (s: number) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "—");
+  const share = (n: number, d: number) => (d ? `${Math.round((100 * n) / d)}%` : "—");
   const closeNote = pb.close_rate_basis === "appointments" ? `won ÷ ${apptWord.toLowerCase()}` : "won ÷ leads";
 
   const row = (s: Summary) => (
@@ -123,6 +137,26 @@ export default async function LeadLedger({ params }: { params: Promise<{ slug: s
             <thead><tr><th>Channel</th><th>Leads</th><th>{apptWord}</th><th>Won</th><th>Close</th><th>Revenue</th></tr></thead>
             <tbody>{byChannel.map((r) => <tr key={r.k}><td>{CHANNEL_LABEL[r.k]}</td>{row(r.s)}</tr>)}</tbody>
           </table>
+        </section>
+      )}
+
+      {callrail && (
+        <section className="card">
+          <h3>Calls by source · last 90 days</h3>
+          {calls.length === 0 ? <p className="empty">No calls yet. They arrive with the next CallRail sync.</p> : (
+            <div className="scroll-x"><table>
+              <thead><tr><th>Source (CallRail)</th><th>Calls</th><th>First-time callers</th><th>Answered</th><th>Avg talk time</th><th>Marked good lead</th></tr></thead>
+              <tbody>
+                {calls.map((r) => (
+                  <tr key={r.source}><td>{r.source}</td><td>{r.calls}</td><td>{r.first_time}</td>
+                    <td>{share(Number(r.answered), Number(r.calls))}</td><td>{mins(r.avg_duration_s)}</td><td>{r.good_leads}</td></tr>
+                ))}
+                <tr><td><b>All calls</b></td><td><b>{callTotal.calls}</b></td><td><b>{callTotal.first}</b></td>
+                  <td><b>{share(callTotal.answered, callTotal.calls)}</b></td><td /><td><b>{callTotal.good}</b></td></tr>
+              </tbody>
+            </table></div>
+          )}
+          <p className="fine">Incoming calls from CallRail, by the source CallRail matched them to. Calls are not leads: a caller who becomes a job shows up above through the CRM, so nothing is counted twice. "Marked good lead" is only what someone marked in CallRail.</p>
         </section>
       )}
 

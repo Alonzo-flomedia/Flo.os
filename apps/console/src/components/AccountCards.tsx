@@ -10,7 +10,6 @@ export const PAID_MEDIA: Card[] = [
 ];
 
 export const OTHER: Card[] = [
-  { name: "CallRail", what: "Every tracked call, matched to the ad or page that drove it.", needs: "CallRail API key, stored encrypted." },
   { name: "Google Business Profile", what: "Calls, direction requests, website clicks and reviews from Maps.", needs: "Google Business Profile API access request." },
   { name: "Rhino Ranks", what: "Links built for the client, tracked against search results.", needs: "Order reports (no public API), imported on a schedule." },
 ];

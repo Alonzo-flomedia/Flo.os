@@ -3,32 +3,39 @@ import type { Connection, SyncRun } from "@flo-os/contracts";
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
 import { AccountCards, OTHER, PAID_MEDIA } from "@/components/AccountCards";
 import { CrmCard, type CrmConn, type CrmReport } from "@/components/CrmCard";
+import { CallRailCard, type CallRailConn, type CallRailReport } from "@/components/CallRailCard";
 import { whenIn } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 300; // "Connect" and "Sync now" run the CRM sync after the response
-
+export const maxDuration = 300; // "Connect" and "Sync now" run the CRM / CallRail sync after the response
 
 export default async function Integrations({ params, searchParams }: {
-  params: Promise<{ slug: string }>; searchParams: Promise<{ crm?: string }>;
+  params: Promise<{ slug: string }>; searchParams: Promise<{ crm?: string; callrail?: string }>;
 }) {
   const { slug } = await params;
-  const { crm: crmMsg } = await searchParams;
+  const { crm: crmMsg, callrail: callrailMsg } = await searchParams;
   const { client, role } = await getClientContext(slug);
   const staff = canOperate(role);
 
   const { supabase } = await requireUser();
-  const [{ data: google }, { data: crawl }, { data: crm }, { count: groupCount }] = await Promise.all([
+  const [{ data: google }, { data: crawl }, { data: crm }, { count: groupCount }, { data: callrail }, { count: callCount }] = await Promise.all([
     supabase.from("connections").select("provider, status").eq("client_id", client.id).in("provider", ["search_console", "ga4"]),
     supabase.from("website_crawls").select("finished_at, status").eq("client_id", client.id)
       .order("finished_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("connections").select("id, status, last_synced_at, last_error")
       .eq("client_id", client.id).eq("provider", "jobtread").order("created_at").limit(1).maybeSingle(),
     supabase.from("crm_job_groups").select("id", { count: "exact", head: true }).eq("client_id", client.id).eq("active", true),
+    supabase.from("connections").select("id, status, last_synced_at, last_error")
+      .eq("client_id", client.id).eq("provider", "callrail").order("created_at").limit(1).maybeSingle(),
+    supabase.from("calls").select("id", { count: "exact", head: true }).eq("client_id", client.id),
   ]);
   // Sync runs are staff-only (RLS); owners simply get no report.
   const { data: lastRun } = crm
     ? await supabase.from("sync_runs").select("cursor_after").eq("connection_id", crm.id).eq("status", "succeeded")
+        .order("finished_at", { ascending: false }).limit(1).maybeSingle()
+    : { data: null };
+  const { data: lastCallRun } = callrail
+    ? await supabase.from("sync_runs").select("cursor_after").eq("connection_id", callrail.id).eq("status", "succeeded")
         .order("finished_at", { ascending: false }).limit(1).maybeSingle()
     : { data: null };
   const gOn = (p: string) => (google ?? []).some((c) => c.provider === p && c.status === "active");
@@ -63,7 +70,10 @@ export default async function Integrations({ params, searchParams }: {
   const accounts = (
     <>
       <AccountCards title="Paid media" cards={PAID_MEDIA} note="Also shown on the Paid media page." />
-      <AccountCards title="Calls, local and links" cards={OTHER} />
+      <CallRailCard slug={slug} staff={staff} conn={(callrail ?? null) as CallRailConn | null}
+                    report={(lastCallRun?.cursor_after ?? null) as CallRailReport | null} stored={callCount ?? 0}
+                    tz={client.business_timezone} msg={callrailMsg} />
+      <AccountCards title="Local and links" cards={OTHER} />
       <CrmCard slug={slug} staff={staff} conn={(crm ?? null) as CrmConn | null}
                report={(lastRun?.cursor_after ?? null) as CrmReport | null} groups={groupCount ?? 0} msg={crmMsg} tz={client.business_timezone} />
     </>
