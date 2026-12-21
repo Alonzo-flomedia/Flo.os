@@ -90,3 +90,47 @@ main:has(.with-side) { max-width: 1560px; }
   .with-side { grid-template-columns: 1fr; }
   .with-side > aside { position: static; max-height: none; order: -1; }
 }
+
+/* Lead ledger reporting views (ADR 0009) */
+.tabs { display:flex; gap:2px; border-bottom:1px solid var(--line); margin:0 0 18px; flex-wrap:wrap; }
+.tabs a { padding:8px 14px; text-decoration:none; color:var(--muted); border-bottom:2px solid transparent; margin-bottom:-1px; }
+.tabs a.on { color:var(--ink); border-bottom-color:var(--ink); font-weight:600; }
+.seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; padding:2px; background:#fff; gap:2px; margin-bottom:12px; }
+.seg button { background:none; color:var(--muted); border:none; padding:5px 12px; border-radius:6px; }
+.seg button.on { background:var(--ink); color:#fff; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin:0 0 16px; }
+.kpi { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; display:flex; flex-direction:column; gap:2px; }
+.card .kpi { background:var(--bg); }
+.kpi span { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+.kpi strong { font-size:24px; font-variant-numeric:tabular-nums; }
+.kpi strong.small { font-size:17px; }
+.kpi small { color:var(--muted); font-size:12px; }
+table.num td, table.num th { white-space:nowrap; font-variant-numeric:tabular-nums; }
+table.num td + td, table.num th + th { text-align:right; }
+table.tight td, table.tight th { padding:6px 8px; }
+tr.total td { font-weight:600; border-top:2px solid var(--line); }
+.dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:8px; vertical-align:middle; }
+button.link-strong { background:none; border:none; padding:0; color:var(--accent); font:inherit; font-weight:inherit; text-decoration:underline dotted; cursor:pointer; }
+.warn-text { color:var(--warn); }
+.dlg { border:1px solid var(--line); border-radius:12px; padding:18px; width:min(900px, 94vw); max-height:86vh; }
+.dlg::backdrop { background:rgba(0,0,0,.35); }
+.chart-box h4.label { margin-top:0; }
+.screen-hidden { display:none; }
+.print-only { display:none; }
+details.card summary { cursor:pointer; }
+
+@media print {
+  @page { margin: 12mm; }
+  body { background:#fff; font-size:12px; }
+  .shell { display:block; }
+  .side, .no-print, .why-pop, dialog { display:none !important; }
+  main { padding:0; max-width:none; }
+  .print-only { display:block; }
+  .screen-hidden { display:block; }
+  .print-head h1 { font-size:20px; margin:0; }
+  .print-head p { margin:2px 0 14px; color:var(--muted); }
+  .print-title { font-weight:600; font-size:13px; text-transform:uppercase; letter-spacing:.04em; margin:10px 0 6px; }
+  .print-break { break-before:page; }
+  .card, .kpi { break-inside:avoid; box-shadow:none; }
+  button.link-strong { color:inherit; text-decoration:none; }
+}

@@ -19,3 +19,6 @@ exports/
 # Vercel link (local only)
 .vercel
 .env*
+
+# Local-only reference material with real client data (Blyss dashboard port). Never commit.
+reference/

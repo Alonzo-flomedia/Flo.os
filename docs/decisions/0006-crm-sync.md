@@ -36,5 +36,6 @@ JobTread, and those numbers are trusted. FLO.OS copies its rules instead of inve
 - **Safety stop.** A sync that would remove more than a quarter of a client's synced leads (20+) is
   refused and recorded as a failed run for a person to check.
 
-**Not yet.** Sales rep reporting, an activity view ("signed this week"), a screen for editing job
-groups and stage mapping (SQL for now), CallRail and other CRMs.
+**Not yet.** A screen for stage mapping (SQL for now) and other CRMs. Done since: sales rep
+reporting, the weekly activity view ("signed this week") and the job-group screen (ADR 0009), and
+CallRail (ADR 0007).

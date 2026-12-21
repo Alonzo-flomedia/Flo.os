@@ -85,7 +85,8 @@ def test_scheduler_stores_and_replaces_the_period(conn):
         store(conn, first, [day("2026-12-01")], "2026-12-01", "2026-12-01", secret="x" * 48)
 
 
-@pytest.mark.parametrize("user,count", [(OWNER_A, 1), (OPERATOR_A, 1), (ADMIN, 1), (OWNER_B, 0), (OUTSIDER, 0)])
+# Client owners need the financials switch (ADR 0009); see test_reporting_views.py.
+@pytest.mark.parametrize("user,count", [(OWNER_A, 0), (OPERATOR_A, 1), (ADMIN, 1), (OWNER_B, 0), (OUTSIDER, 0)])
 def test_only_the_clients_people_see_results(conn, user, count):
     first = connect(conn)
     rows(conn, "select public.select_connection_account(%s, %s)", (first, "act_111"))

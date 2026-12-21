@@ -29,7 +29,7 @@ jobs:
       - run: pytest -q tests/db
 
   console:
-    name: console typecheck + build
+    name: console typecheck + tests + build
     runs-on: ubuntu-latest
     env:
       # Build-time placeholders only; no real project is contacted during build.
@@ -41,6 +41,7 @@ jobs:
         with: { node-version: "22" }
       - run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
       - run: npm run typecheck
+      - run: npm test -w @flo-os/console
       - run: npm run build
 
   secrets:

@@ -30,6 +30,32 @@ export type CollectTarget = {
  * Pulls daily history + the 28-day top list for one connection and stores it.
  * First run backfills 90 days; later runs re-pull the last 7 (Search Console revises recent days).
  */
+/**
+ * Ad spend history for spend lines (ADR 0009): once per account, pull everything from Jan 1 up to
+ * the start of the regular window, so monthly spend uses real figures instead of typed estimates.
+ */
+async function backfillAds(t: CollectTarget, regularStart: string,
+  pull: (start: string, end: string) => Promise<unknown[]>, name: string) {
+  const db = schedulerDb();
+  const secret = schedulerSecret();
+  const { data: from, error } = await db.rpc("ads_backfill_start", { p_connection: t.connection_id, p_secret: secret });
+  if (error) throw new Error(`backfill check failed: ${error.message}`);
+  const end = new Date(Date.parse(regularStart + "T00:00:00Z") - 864e5).toISOString().slice(0, 10);
+  if (from && String(from) <= end) {
+    const days = await pull(String(from), end);
+    const { error: e2 } = await db.rpc("store_google_snapshot", {
+      p_connection: t.connection_id, p_days: days, p_top: name ? [{ key: name }] : [],
+      p_period_start: String(from), p_period_end: end, p_secret: secret,
+    });
+    if (e2) throw new Error(`backfill store failed: ${e2.message}`);
+    await db.rpc("record_ads_history", { p_connection: t.connection_id, p_from: String(from), p_secret: secret });
+  }
+}
+
+async function recordAdsHistory(t: CollectTarget, start: string) {
+  await schedulerDb().rpc("record_ads_history", { p_connection: t.connection_id, p_from: start, p_secret: schedulerSecret() });
+}
+
 export async function collect(t: CollectTarget): Promise<number> {
   const db = schedulerDb();
   const secret = schedulerSecret();
@@ -38,6 +64,8 @@ export async function collect(t: CollectTarget): Promise<number> {
       // Meta system user keys are used directly (no refresh). Same windows as Google Ads.
       const key = unseal(t.ciphertext);
       const end = daysAgo(1), start = daysAgo(t.has_history ? 30 : 90);
+      const acctName = await metaAccountName(key, t.external_account_id).catch(() => "");
+      await backfillAds(t, start, (s, e) => metaDaily(key, t.external_account_id, s, e), acctName);
       const [days, name] = await Promise.all([
         metaDaily(key, t.external_account_id, start, end),
         metaAccountName(key, t.external_account_id).catch(() => ""),
@@ -47,6 +75,7 @@ export async function collect(t: CollectTarget): Promise<number> {
         p_period_start: start, p_period_end: end, p_secret: secret,
       });
       if (error) throw new Error(`store failed: ${error.message}`);
+      await recordAdsHistory(t, start);
       return Number(data ?? 0);
     }
     const token = await accessToken(unseal(t.ciphertext));
@@ -71,6 +100,8 @@ export async function collect(t: CollectTarget): Promise<number> {
     if (t.provider === "google_ads") {
       // First run backfills 90 days; later runs re-pull 30 (conversions keep arriving for weeks).
       const end = daysAgo(1), start = daysAgo(t.has_history ? 30 : 90);
+      const acctName = await adsAccountName(token, t.external_account_id).catch(() => "");
+      await backfillAds(t, start, (s, e) => adsDaily(token, t.external_account_id, s, e), acctName);
       const [days, name] = await Promise.all([
         adsDaily(token, t.external_account_id, start, end),
         adsAccountName(token, t.external_account_id).catch(() => ""),
@@ -81,6 +112,7 @@ export async function collect(t: CollectTarget): Promise<number> {
         p_period_start: start, p_period_end: end, p_secret: secret,
       });
       if (error) throw new Error(`store failed: ${error.message}`);
+      await recordAdsHistory(t, start);
       return Number(data ?? 0);
     }
     // Search Console lags ~2-3 days; GA4 is complete through yesterday.

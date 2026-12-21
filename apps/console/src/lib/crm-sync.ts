@@ -21,7 +21,12 @@ export async function syncCrm(t: CrmTarget) {
   const db = schedulerDb();
   const secret = schedulerSecret();
   try {
-    const settings: CrmSettings = { ...DEFAULT_SETTINGS, ...t.settings, stage_map: t.settings.stage_map ?? {} };
+    const settings: CrmSettings = {
+      ...DEFAULT_SETTINGS, ...t.settings,
+      stage_map: t.settings.stage_map ?? {},
+      estimate_doc_names: t.settings.estimate_doc_names?.length ? t.settings.estimate_doc_names : DEFAULT_SETTINGS.estimate_doc_names,
+      not_splits: t.settings.not_splits ?? [],
+    };
     const jobs = await fetchAllJobs(unseal(t.ciphertext), t.external_account_id, settings);
     const { leads, report } = mapJobs(jobs, settings, t.job_groups ?? []);
     const { data, error } = await db.rpc("store_crm_jobs", {

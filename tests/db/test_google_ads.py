@@ -76,7 +76,8 @@ def test_no_writes_without_the_secret(conn):
                      "values (%s, %s, '2026-12-01', '1')", (cid, CLIENT_A))
 
 
-@pytest.mark.parametrize("user,count", [(OWNER_A, 1), (OPERATOR_A, 1), (OWNER_B, 0), (OUTSIDER, 0)])
+# Client owners need the financials switch (ADR 0009); see test_reporting_views.py.
+@pytest.mark.parametrize("user,count", [(OWNER_A, 0), (OPERATOR_A, 1), (OWNER_B, 0), (OUTSIDER, 0)])
 def test_only_the_clients_people_see_results(conn, user, count):
     cid = connect(conn)
     rows(conn, "select public.select_connection_account(%s, %s)", (cid, "1234567890"))

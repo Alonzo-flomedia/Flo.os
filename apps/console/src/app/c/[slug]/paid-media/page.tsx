@@ -107,6 +107,17 @@ export default async function PaidMedia({ params, searchParams }: {
   const { client, role } = await getClientContext(slug);
   const { supabase } = await requireUser();
   const staff = canOperate(role);
+  // Ad spend is financial data (ADR 0009, answer C): without the switch the tables are empty in RLS too.
+  const { data: fin } = await supabase.rpc("my_financials", { p_client: client.id });
+  if (fin !== true) {
+    return (
+      <>
+        <h1>Paid media</h1>
+        <p className="sub">{client.name}</p>
+        <section className="card"><p className="empty">Ad spend is only shown to people with the financials permission. Ask your Flo Media contact if you need it.</p></section>
+      </>
+    );
+  }
   const configured = googleConfigured();
 
   const [gads, meta] = await Promise.all([
