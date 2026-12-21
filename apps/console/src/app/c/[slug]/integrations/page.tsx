@@ -4,16 +4,17 @@ import { canOperate, getClientContext, requireUser } from "@/lib/access";
 import { AccountCards, OTHER, PAID_MEDIA } from "@/components/AccountCards";
 import { CrmCard, type CrmConn, type CrmReport } from "@/components/CrmCard";
 import { CallRailCard, type CallRailConn, type CallRailReport } from "@/components/CallRailCard";
+import { Base44Card, type Base44Conn } from "@/components/Base44Card";
 import { whenIn } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // "Connect" and "Sync now" run the CRM / CallRail sync after the response
 
 export default async function Integrations({ params, searchParams }: {
-  params: Promise<{ slug: string }>; searchParams: Promise<{ crm?: string; callrail?: string }>;
+  params: Promise<{ slug: string }>; searchParams: Promise<{ crm?: string; callrail?: string; base44?: string }>;
 }) {
   const { slug } = await params;
-  const { crm: crmMsg, callrail: callrailMsg } = await searchParams;
+  const { crm: crmMsg, callrail: callrailMsg, base44: base44Msg } = await searchParams;
   const { client, role } = await getClientContext(slug);
   const staff = canOperate(role);
 
@@ -28,6 +29,12 @@ export default async function Integrations({ params, searchParams }: {
     supabase.from("connections").select("id, status, last_synced_at, last_error")
       .eq("client_id", client.id).eq("provider", "callrail").order("created_at").limit(1).maybeSingle(),
     supabase.from("calls").select("id", { count: "exact", head: true }).eq("client_id", client.id),
+  ]);
+  const [{ data: base44 }, { count: openFixes }] = await Promise.all([
+    supabase.from("connections").select("id, status, external_account_id")
+      .eq("client_id", client.id).eq("provider", "base44").order("created_at").limit(1).maybeSingle(),
+    // Staff-only table (RLS): owners get 0.
+    supabase.from("site_edits").select("id", { count: "exact", head: true }).eq("client_id", client.id).eq("status", "proposed"),
   ]);
   // Sync runs are staff-only (RLS); owners simply get no report.
   const { data: lastRun } = crm
@@ -61,10 +68,7 @@ export default async function Integrations({ params, searchParams }: {
         <p className="fine">Real search and traffic numbers, read-only. <Link href={`/c/${slug}/seo`}>Connect on SEO / search</Link></p>
       </div>
 
-      <div className="level">
-        <b>Level 3 · Website editing (WordPress and others)</b> <span className="pill">Not available yet</span>
-        <p className="fine">Will let FLO.OS draft title, description and content fixes for your approval before anything is published. Nothing on your website is changed without approval.</p>
-      </div>
+      <Base44Card slug={slug} staff={staff} conn={(base44 ?? null) as Base44Conn | null} open={openFixes ?? 0} msg={base44Msg} />
     </section>
   );
   const accounts = (

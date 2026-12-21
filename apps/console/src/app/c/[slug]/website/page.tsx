@@ -77,6 +77,7 @@ export default async function Website({ params, searchParams }: {
           <h1>Website</h1>
           <p className="sub" style={{ marginBottom: 8 }}>
             {client.name} · <a href={client.website_url} target="_blank" rel="noreferrer">{client.website_url}</a>
+            {staff && <> · <Link href={`/c/${slug}/website/fixes`}>Website fixes</Link></>}
           </p>
         </div>
         <form action={crawlNow}><input type="hidden" name="slug" value={slug} /><button>Crawl now</button></form>

@@ -1,6 +1,6 @@
 # ADR 0004 — Website integration (three levels)
 
-**Date:** 2026-12-18 · **Status:** levels 1–2 accepted; level 3 pending a decision
+**Date:** 2026-12-18 · **Status:** levels 1–2 accepted; level 3 for Base44 sites in ADR 0008
 
 - **Level 1 — URL only (required at onboarding).** `clients.website_url`; New client form asks
   only name + website and starts a crawl. Platform-agnostic crawler (`lib/crawler.ts`): robots.txt
@@ -14,7 +14,7 @@
   (max once per 10 min, runs after the response).
 - **Level 2 — Search Console + GA4.** Existing OAuth connections (ADR 0002/0003), now shown with
   level 1 and 3 on the Integrations page.
-- **Level 3 — CMS editing.** Not built. The spec forbids external writes until approval and
+- **Level 3 — CMS editing.** Base44 sites: ADR 0008 (approval per fix). Other builders: not built. The spec forbids external writes until approval and
   safety controls exist. Shown as "Not available yet"; every change will require approval.
 - **AI access.** Website facts are structured tables (pages, issues, changes) scoped by RLS, ready
   for the decision engine to read.

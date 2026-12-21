@@ -7,7 +7,7 @@ export type EffectiveRole = "flo_admin" | MembershipRole;
 
 export const PROVIDERS = [
   "google_ads", "ga4", "search_console", "meta_ads",
-  "callrail", "jobtread", "gohighlevel",
+  "callrail", "jobtread", "gohighlevel", "base44",
   "google_business_profile", "microsoft_ads",
 ] as const;
 export type Provider = (typeof PROVIDERS)[number];
