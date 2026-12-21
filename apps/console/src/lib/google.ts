@@ -277,6 +277,14 @@ export async function listAdsAccounts(token: string): Promise<Option[]> {
   return out.sort((a, b) => a.label.localeCompare(b.label));
 }
 
+/** The ad account's own name, shown on its report card. */
+export async function adsAccountName(token: string, account: string): Promise<string> {
+  const { customer, login } = parseAdsAccount(account);
+  const r = await adsSearch<{ customer: { descriptiveName?: string } }>(token, customer, login,
+    "SELECT customer.descriptive_name FROM customer LIMIT 1");
+  return r[0]?.customer?.descriptiveName ?? "";
+}
+
 /** Daily results per campaign for the period (account's own time zone and currency). */
 export async function adsDaily(token: string, account: string, start: string, end: string): Promise<DayRow[]> {
   const { customer, login } = parseAdsAccount(account);

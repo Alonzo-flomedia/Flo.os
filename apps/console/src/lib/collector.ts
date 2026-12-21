@@ -3,7 +3,7 @@ import { createClient as createAnon } from "@supabase/supabase-js";
 import { unseal } from "./crypto";
 import { crawlSite } from "./crawler";
 import {
-  accessToken, adsDaily, analyticsDaily, analyticsTop, daysAgo, searchDaily, searchTop, type GoogleProvider,
+  accessToken, adsAccountName, adsDaily, analyticsDaily, analyticsTop, daysAgo, searchDaily, searchTop, type GoogleProvider,
 } from "./google";
 
 /** Server-held scheduler secret. Only server code (cron route, checked server actions) uses it. */
@@ -36,9 +36,13 @@ export async function collect(t: CollectTarget): Promise<number> {
     if (t.provider === "google_ads") {
       // First run backfills 90 days; later runs re-pull 30 (conversions keep arriving for weeks).
       const end = daysAgo(1), start = daysAgo(t.has_history ? 30 : 90);
-      const days = await adsDaily(token, t.external_account_id, start, end);
+      const [days, name] = await Promise.all([
+        adsDaily(token, t.external_account_id, start, end),
+        adsAccountName(token, t.external_account_id).catch(() => ""),
+      ]);
+      // The "top list" slot holds the account's name for Google Ads.
       const { data, error } = await db.rpc("store_google_snapshot", {
-        p_connection: t.connection_id, p_days: days, p_top: [],
+        p_connection: t.connection_id, p_days: days, p_top: name ? [{ key: name }] : [],
         p_period_start: start, p_period_end: end, p_secret: secret,
       });
       if (error) throw new Error(`store failed: ${error.message}`);

@@ -84,3 +84,68 @@ def test_only_the_clients_people_see_results(conn, user, count):
     store(conn, cid, [day("2026-12-01")], "2026-12-01", "2026-12-01")
     act_as(conn, user)
     assert rows(conn, "select count(*) from public.google_ads_daily")[0][0] == count
+
+
+# --- several ad accounts per client --------------------------------------------------------
+
+def connect_as(conn, email, ct=CT):
+    act_as(conn, OWNER_A)
+    return str(rows(conn, "select public.connect_oauth(%s, 'google_ads'::public.provider, %s, %s, 'adwords')",
+                    (CLIENT_A, ct, email))[0][0])
+
+
+def ads(conn):
+    return rows(conn, "select external_account_id, status::text from public.connections "
+                      "where provider = 'google_ads' and external_account_id ~ '^[0-9]{10}' "
+                      "order by created_at, external_account_id")
+
+
+def test_second_account_is_its_own_connection(conn):
+    first = connect_as(conn, "a@example.test")
+    rows(conn, "select public.select_connection_account(%s, %s)", (first, "1111111111"))
+    second = str(rows(conn, "select public.add_google_ads_account(%s, %s)", (first, "2222222222:9999999999"))[0][0])
+    assert second != first
+    assert ads(conn) == [("1111111111", "active"), ("2222222222:9999999999", "active")]
+    # The same customer can't be added twice, with or without a manager.
+    for dup in ["1111111111", "2222222222"]:
+        with pytest.raises(psycopg.errors.UniqueViolation), conn.transaction():
+            rows(conn, "select public.add_google_ads_account(%s, %s)", (first, dup))
+
+
+def test_disconnecting_one_keeps_the_shared_login(conn):
+    first = connect_as(conn, "a@example.test")
+    rows(conn, "select public.select_connection_account(%s, %s)", (first, "1111111111"))
+    second = str(rows(conn, "select public.add_google_ads_account(%s, %s)", (first, "2222222222"))[0][0])
+    assert rows(conn, "select public.disconnect_connection(%s)", (second,))[0][0] is None  # still used
+    assert rows(conn, "select public.disconnect_connection(%s)", (first,))[0][0] == CT     # last one: revoke
+    # Re-adding a disconnected account reuses its row (and history).
+    third = connect_as(conn, "a@example.test")
+    rows(conn, "select public.select_connection_account(%s, %s)", (third, "1111111111"))
+    again = str(rows(conn, "select public.add_google_ads_account(%s, %s)", (third, "2222222222"))[0][0])
+    assert again == second
+
+
+def test_same_login_refreshes_other_login_adds(conn):
+    first = connect_as(conn, "a@example.test")
+    rows(conn, "select public.select_connection_account(%s, %s)", (first, "1111111111"))
+    rows(conn, "select public.add_google_ads_account(%s, %s)", (first, "2222222222"))
+    # Same login again: token refreshed on both, nothing pending.
+    assert connect_as(conn, "a@example.test", ct="v1:bmV3:dGFn:Y3Q=") == first
+    assert [r[1] for r in ads(conn)] == ["active", "active"]
+    # A different login: a new pending connection; the existing accounts keep their login.
+    other = connect_as(conn, "b@example.test", ct="v1:b3Ro:dGFn:Y3Q=")
+    assert other != first
+    assert rows(conn, "select status::text from public.connections where id = %s", (other,)) == [("pending",)]
+    assert rows(conn, "select public.connection_ciphertext(%s)", (first,))[0][0] == "v1:bmV3:dGFn:Y3Q="
+    with pytest.raises(psycopg.errors.UniqueViolation), conn.transaction():
+        rows(conn, "select public.select_connection_account(%s, %s)", (other, "1111111111"))
+    rows(conn, "select public.select_connection_account(%s, %s)", (other, "3333333333"))
+    assert len(ads(conn)) == 3
+
+
+def test_other_tenant_cannot_add_accounts(conn):
+    first = connect_as(conn, "a@example.test")
+    rows(conn, "select public.select_connection_account(%s, %s)", (first, "1111111111"))
+    act_as(conn, OWNER_B)
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        rows(conn, "select public.add_google_ads_account(%s, %s)", (first, "2222222222"))
