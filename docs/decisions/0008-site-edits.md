@@ -53,5 +53,12 @@ Level 3 of ADR 0004, for client websites built on Base44.
   (into a throwaway folder). Changes to build scripts, `package.json` or `vite.config.js` run the
   full build with its generators; others run the bundler only. If it fails, the change is taken
   back out and the fix fails with the build's output, so a broken site can't be published.
-- **Not covered:** Base44's SEO settings. Their documented API sets one title per page *type*, so
-  unique titles per address need either code that does it or a separate step.
+- **SEO settings (phase 3).** A fix of kind `seo` changes one title or description in Base44's
+  SEO settings: the home page (`seo:home_title`, `seo:home_description`) or a page type
+  (`seo:pages.<Name>.title|description`). It checks the setting still holds the value the fix
+  expects before saving. Base44 applies settings live at once (no draft), so approval takes it
+  live, and the console labels the button that way. Undo restores the old value. Base44's
+  documented API sets one title per page *type*, not per address, so this can't give each city
+  page its own title in the server HTML.
+- **Approval panel.** The Website page shows drafts waiting for approval in a right-hand panel
+  (staff only), with the same approve / reject actions as the Website fixes page.

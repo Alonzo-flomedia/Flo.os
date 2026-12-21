@@ -6,15 +6,19 @@ import {
   applyEdit, base44Ready, base44Token, publishSite, undoEdit, type SiteEditRow,
 } from "@/lib/site-edits";
 
-const back = (slug: string, msg: string, id?: number): never =>
-  redirect(`/c/${slug}/website/fixes?msg=${msg}${id ? `#fix-${id}` : ""}`);
+// Buttons in the Website page's approval panel send from=website and come back there.
+const back = (slug: string, msg: string, id?: number, from?: string): never =>
+  redirect(from === "website"
+    ? `/c/${slug}/website?fix=${msg}#approvals`
+    : `/c/${slug}/website/fixes?msg=${msg}${id ? `#fix-${id}` : ""}`);
 
 async function staffOnly(form: FormData) {
   const slug = String(form.get("slug"));
+  const from = String(form.get("from") ?? "");
   const { client, role } = await getClientContext(slug);   // 404s for other tenants
-  if (!canOperate(role)) back(slug, "denied");
+  if (!canOperate(role)) back(slug, "denied", undefined, from);
   const { supabase, user } = await requireUser();
-  return { slug, client, supabase, userId: user.id };
+  return { slug, from, client, supabase, userId: user.id };
 }
 
 /** Moves one fix into its next step under the signed-in person's own permission. */
@@ -23,31 +27,31 @@ async function decide(form: FormData, action: "approve" | "reject" | "undo" | "r
   const id = Number(form.get("id"));
   const { data: fix } = await ctx.supabase.from("site_edits").select("connection_id")
     .eq("id", id).eq("client_id", ctx.client.id).maybeSingle();
-  if (!fix) back(ctx.slug, "missing");
+  if (!fix) back(ctx.slug, "missing", undefined, ctx.from);
   if (action === "approve" || action === "undo") {
     const busy = await base44Ready(fix!.connection_id);
-    if (busy) back(ctx.slug, "busy", id);
+    if (busy) back(ctx.slug, "busy", id, ctx.from);
   }
   const { data, error } = await ctx.supabase.rpc("decide_site_edit", { p_edit: id, p_action: action });
-  if (error) back(ctx.slug, error.code === "55000" ? "conflict" : error.code === "42501" ? "denied" : "failed", id);
+  if (error) back(ctx.slug, error.code === "55000" ? "conflict" : error.code === "42501" ? "denied" : "failed", id, ctx.from);
   return { ...ctx, id, row: (data as SiteEditRow[])[0] };
 }
 
 export async function approveFix(form: FormData) {
-  const { slug, id, row } = await decide(form, "approve");
+  const { slug, id, row, from } = await decide(form, "approve");
   await applyEdit(row);
-  back(slug, "applied", id);
+  back(slug, "applied", id, from);
 }
 
 export async function rejectFix(form: FormData) {
-  const { slug, id } = await decide(form, "reject");
-  back(slug, "rejected", id);
+  const { slug, id, from } = await decide(form, "reject");
+  back(slug, "rejected", id, from);
 }
 
 export async function undoFix(form: FormData) {
-  const { slug, id, row, userId } = await decide(form, "undo");
+  const { slug, id, row, userId, from } = await decide(form, "undo");
   await undoEdit(row, userId);
-  back(slug, "undone", id);
+  back(slug, "undone", id, from);
 }
 
 /** For a step that never reported back (older than 10 minutes). */

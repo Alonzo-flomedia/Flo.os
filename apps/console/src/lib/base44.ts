@@ -9,7 +9,7 @@ export class Base44Error extends Error {
   constructor(message: string, readonly status: number, readonly code?: string) { super(message); }
 }
 
-async function b44<T>(token: string, method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+async function b44<T>(token: string, method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(`${API}${path}`, {
       method,
@@ -68,6 +68,31 @@ export const editFile = (token: string, appId: string, path: string, edits: Edit
   b44<{ path: string; diff: string; applied: boolean; warnings?: string[] | null }>(
     token, "POST", `/apps/${appId}/sandbox-bridge/edit_file`,
     { path, edits: edits.map((e) => ({ old_text: e.old_text, new_text: e.new_text })), dry_run: dryRun });
+
+// ---- SEO settings (titles and descriptions Base44 puts in the page before any JavaScript runs).
+type SeoSettings = { home_title?: string | null; home_description?: string | null;
+  pages?: Record<string, { title?: string | null; description?: string | null }> };
+const SEO_KEY = /^seo:(home_title|home_description|pages\.([A-Za-z][A-Za-z0-9_]{0,59})\.(title|description))$/;
+
+function seoKey(key: string) {
+  const m = SEO_KEY.exec(key);
+  if (!m) throw new Error(`unknown SEO setting ${key}`);
+  return m[2] ? { page: m[2], field: m[3] as "title" | "description" } : { home: m[1] as "home_title" | "home_description" };
+}
+
+/** The setting's current value, "" when it isn't set. */
+export async function getSeoValue(token: string, appId: string, key: string) {
+  const s = (await b44<{ result: SeoSettings }>(token, "GET", `/apps/${appId}/seo/settings`)).result ?? {};
+  const k = seoKey(key);
+  return ("home" in k ? s[k.home!] : s.pages?.[k.page!]?.[k.field!]) ?? "";
+}
+
+/** Saves one setting (a partial update; "" goes back to Base44's default). */
+export async function setSeoValue(token: string, appId: string, key: string, value: string) {
+  const k = seoKey(key);
+  const settings = "home" in k ? { [k.home!]: value } : { pages: { [k.page!]: { [k.field!]: value } } };
+  await b44(token, "PUT", `/apps/${appId}/seo/settings`, { settings });
+}
 
 /** Creates a new file; refuses if it already exists. */
 export const createFile = (token: string, appId: string, path: string, content: string) =>

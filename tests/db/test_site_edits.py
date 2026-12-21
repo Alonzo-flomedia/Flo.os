@@ -136,6 +136,51 @@ def test_create_fix_holds_one_new_file(conn):
     assert rows(conn, "select kind from public.decide_site_edit(%s, 'approve')", (fix,)) == [("create",)]
 
 
+SEO = ("select app.draft_site_edit('acme-remodeling', 'Home title', 'r', null, %s, %s, 'claude', %s)")
+SEO_OK = [{"old_text": "", "new_text": "Roofing in Springfield | Acme"}]
+
+
+@pytest.mark.parametrize("path", ["seo:home_title", "seo:home_description", "seo:pages.Blog.title",
+                                  "seo:pages.CityServiceDetail.description"])
+def test_seo_settings_allowed(conn, path):
+    act_as(conn, ADMIN)
+    connect(conn)
+    conn.execute("reset role")
+    assert rows(conn, SEO, (path, json.dumps(SEO_OK), "seo"))
+
+
+@pytest.mark.parametrize("path, kind", [("seo:canonical_url", "seo"), ("seo:pages.ResetPassword.title", "seo"),
+                                        ("seo:pages.Blog.og_image", "seo"), ("seo:pages.1x.title", "seo"),
+                                        ("seo:home_title", "edit"), ("src/data/x.js", "seo")])
+def test_other_seo_targets_refused(conn, path, kind):
+    act_as(conn, ADMIN)
+    connect(conn)
+    conn.execute("reset role")
+    edits = SEO_OK if kind == "seo" else E1
+    raises(conn, Check, SEO, (path, json.dumps(edits), kind))
+
+
+def test_seo_fix_goes_live_on_approval_and_undoes(conn):
+    set_secret(conn)
+    act_as(conn, ADMIN)
+    connect(conn)
+    conn.execute("reset role")
+    for bad in ([{"old_text": "", "new_text": ""}], [{"new_text": "x"}], [{"old_text": "x", "new_text": "x"}],
+                [{"old_text": "", "new_text": "x" * 301}]):
+        raises(conn, BadValue, SEO, ("seo:home_title", json.dumps(bad), "seo"))
+    fix = rows(conn, SEO, ("seo:home_title", json.dumps(SEO_OK), "seo"))[0][0]
+    act_as(conn, ADMIN)
+    assert rows(conn, "select kind from public.decide_site_edit(%s, 'approve')", (fix,)) == [("seo",)]
+    act_as(conn, None)
+    assert record(conn, fix, True, diff="seo:home_title") == "published"
+    conn.execute("reset role")
+    assert str(rows(conn, "select published_by from public.site_edits where id = %s", (fix,))[0][0]) == ADMIN
+    act_as(conn, ADMIN)
+    decide(conn, fix, "undo")
+    act_as(conn, None)
+    assert record(conn, fix, True, user=ADMIN) == "undone"
+
+
 def test_only_staff_of_that_client_see_and_decide(conn):
     act_as(conn, ADMIN)
     connect(conn)

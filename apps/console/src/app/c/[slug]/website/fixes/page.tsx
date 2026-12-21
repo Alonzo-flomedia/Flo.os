@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { approveLabel, fixTarget } from "@/lib/site-edit-labels";
 import { notFound } from "next/navigation";
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
 import { listCheckpoints, unpublishedOthers } from "@/lib/base44";
@@ -29,7 +30,7 @@ type Fix = {
   id: number; title: string; reason: string | null; page_url: string | null; file_path: string;
   edits: { old_text: string; new_text: string }[]; status: string; proposed_by: string; created_at: string;
   approved_at: string | null; applied_at: string | null; published_at: string | null; undone_at: string | null;
-  rejected_at: string | null; updated_at: string; diff: string | null; error: string | null; kind: "edit" | "create";
+  rejected_at: string | null; updated_at: string; diff: string | null; error: string | null; kind: "edit" | "create" | "seo";
 };
 
 const LABEL: Record<string, string> = {
@@ -50,7 +51,7 @@ function FixCard({ f, slug, tz }: { f: Fix; slug: string; tz: string }) {
       <h3>#{f.id} · {f.title} <span className={`pill ${PILL[f.status] ?? ""}`}>{LABEL[f.status] ?? f.status}</span></h3>
       <p className="fine">
         {f.page_url ? <>Page: <a href={f.page_url} target="_blank" rel="noreferrer">{f.page_url}</a> · </> : null}
-        File: <code>{f.file_path}</code> · Drafted by {f.proposed_by} {whenIn(f.created_at, tz)}
+        {fixTarget(f.kind, f.file_path)} · Drafted by {f.proposed_by} {whenIn(f.created_at, tz)}
         {f.published_at ? ` · Live since ${whenIn(f.published_at, tz)}` : f.applied_at ? ` · Applied ${whenIn(f.applied_at, tz)}` : ""}
         {f.undone_at ? ` · Undone ${whenIn(f.undone_at, tz)}` : ""}
       </p>
@@ -65,7 +66,7 @@ function FixCard({ f, slug, tz }: { f: Fix; slug: string; tz: string }) {
       ) : f.edits.map((e, i) => (
         <div key={i} style={{ margin: "8px 0" }}>
           <div className="fine">Change {f.edits.length > 1 ? `${i + 1} of ${f.edits.length}` : ""}: now</div>
-          <div style={{ ...box, background: "#fdecec" }}>{e.old_text}</div>
+          <div style={{ ...box, background: "#fdecec" }}>{e.old_text || "(not set)"}</div>
           <div className="fine">becomes</div>
           <div style={{ ...box, background: "#e9f7ee" }}>{e.new_text}</div>
         </div>
@@ -77,13 +78,13 @@ function FixCard({ f, slug, tz }: { f: Fix; slug: string; tz: string }) {
       <div className="row" style={{ gap: 8, marginTop: 8 }}>
         {f.status === "proposed" && (
           <>
-            <form action={approveFix}>{hidden("slug", slug)}{hidden("id", f.id)}<button>Approve and apply</button></form>
+            <form action={approveFix}>{hidden("slug", slug)}{hidden("id", f.id)}<button>{approveLabel(f.kind)}</button></form>
             <form action={rejectFix}>{hidden("slug", slug)}{hidden("id", f.id)}<button className="link">Reject</button></form>
           </>
         )}
         {(f.status === "applied" || f.status === "published") && (
           <form action={undoFix}>{hidden("slug", slug)}{hidden("id", f.id)}
-            <button className="link">{f.status === "published" ? "Undo (publishes the site again)" : "Undo"}</button>
+            <button className="link">{f.kind === "seo" ? "Undo (live right away)" : f.status === "published" ? "Undo (publishes the site again)" : "Undo"}</button>
           </form>
         )}
         {stuck && <form action={resetFix}>{hidden("slug", slug)}{hidden("id", f.id)}<button className="link">This step never finished: reset it</button></form>}
@@ -137,7 +138,7 @@ export default async function WebsiteFixes({ params, searchParams }: {
       ) : (
         <section className="card">
           <h3>How this works</h3>
-          <p className="fine">1. Each fix below waits for your approval. 2. <b>Approve and apply</b> saves a restore point in Base44, makes only the change shown, and builds the site to check it still works (if not, the change is taken back out); the live site stays the same. 3. <b>Preview</b> the site, then <b>Publish</b> to take every applied fix live together. Any fix can be undone.</p>
+          <p className="fine">1. Each fix below waits for your approval. 2. <b>Approve and apply</b> saves a restore point in Base44, makes only the change shown, and builds the site to check it still works (if not, the change is taken back out); the live site stays the same. 3. <b>Preview</b> the site, then <b>Publish</b> to take every applied fix live together. Any fix can be undone. SEO-setting fixes are the exception to steps 2–3: Base44 has no draft for settings, so they go live the moment you approve them.</p>
           <div className="row" style={{ gap: 8 }}>
             <form action={previewSite} target="_blank"><input type="hidden" name="slug" value={slug} /><button className="link">Preview the site (opens Base44&apos;s preview)</button></form>
           </div>

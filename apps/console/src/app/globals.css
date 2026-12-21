@@ -81,3 +81,12 @@ table.leads td { vertical-align:top; }
 .mic { background: transparent; color: inherit; border: 1px solid var(--line, #ccc); }
 .mic.on { background: #c0392b; color: #fff; border-color: #c0392b; animation: micpulse 1.2s infinite; }
 @keyframes micpulse { 50% { opacity: .7; } }
+
+/* Page with a right-hand panel (Website: fixes waiting for approval). */
+main:has(.with-side) { max-width: 1560px; }
+.with-side { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 24px; align-items: start; }
+.with-side > aside { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
+@media (max-width: 1350px) {
+  .with-side { grid-template-columns: 1fr; }
+  .with-side > aside { position: static; max-height: none; order: -1; }
+}

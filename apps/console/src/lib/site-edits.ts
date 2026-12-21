@@ -2,7 +2,8 @@ import "server-only";
 import { unseal } from "./crypto";
 import { schedulerDb, schedulerSecret } from "./collector";
 import {
-  Base44Error, buildCheck, createCheckpoint, createFile, deploy, editFile, getApp, FLO_PREFIX, removeFile, type Edit,
+  Base44Error, buildCheck, createCheckpoint, createFile, deploy, editFile, getApp, getSeoValue, FLO_PREFIX, removeFile, setSeoValue,
+  type Edit,
 } from "./base44";
 
 // Carries out a step a person started in the console (ADR 0008). The database has already moved
@@ -11,7 +12,7 @@ import {
 
 export type SiteEditRow = {
   id: number; client_id: string; connection_id: string; status: string; file_path: string;
-  edits: Edit[]; title: string; checkpoint_after: string | null; was_published: boolean; kind: "edit" | "create";
+  edits: Edit[]; title: string; checkpoint_after: string | null; was_published: boolean; kind: "edit" | "create" | "seo";
 };
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : "Base44 step failed");
@@ -56,12 +57,30 @@ async function change(token: string, appId: string, row: SiteEditRow, undo: bool
   return (await editFile(token, appId, row.file_path, undo ? reversed(row.edits) : row.edits)).diff;
 }
 
+/** An SEO setting: checks it still holds the value the fix expects, then saves the new one.
+ * Base44 applies it to the live site straight away. */
+async function changeSeo(token: string, appId: string, row: SiteEditRow, undo: boolean) {
+  const { old_text, new_text } = row.edits[0];
+  const [expect, next] = undo ? [new_text, old_text] : [old_text, new_text];
+  const now = await getSeoValue(token, appId, row.file_path);
+  if (now !== expect) {
+    throw new Error(`This setting was changed in Base44 since the fix was written (it's now "${now || "not set"}"), so nothing was changed. Ask for a fresh draft.`);
+  }
+  await setSeoValue(token, appId, row.file_path, next);
+  return `${row.file_path}: "${expect || "(not set)"}" → "${next || "(Base44 default)"}"`;
+}
+
 /** Approved: dry run, restore point, the change, a build check (the change is taken back out if
  * the site doesn't build), and a second restore point. Nothing is published. */
 export async function applyEdit(row: SiteEditRow) {
   let before: string | null = null;
   try {
     const { appId, token } = await base44Token(row.connection_id);
+    if (row.kind === "seo") {
+      const diff = await changeSeo(token, appId, row, false);
+      await record({ p_edit: row.id, p_ok: true, p_diff: diff });
+      return;
+    }
     if (row.kind === "edit") await editFile(token, appId, row.file_path, row.edits, true);   // text still there?
     before = (await createCheckpoint(token, appId, `${FLO_PREFIX}: before fix #${row.id}`)).checkpoint_id;
     const diff = await change(token, appId, row, false);
@@ -99,6 +118,11 @@ export async function publishSite(ids: number[], connectionId: string, userId: s
 export async function undoEdit(row: SiteEditRow, userId: string) {
   try {
     const { appId, token } = await base44Token(row.connection_id);
+    if (row.kind === "seo") {
+      await changeSeo(token, appId, row, true);
+      await record({ p_edit: row.id, p_ok: true, p_user: userId });
+      return;
+    }
     try {
       await change(token, appId, row, true);
     } catch (e) {

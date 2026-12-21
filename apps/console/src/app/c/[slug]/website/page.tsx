@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
 import { ISSUE_INFO } from "@/lib/crawler";
+import { approveLabel, fixTarget } from "@/lib/site-edit-labels";
 import { crawlNow, setWebsite } from "./actions";
+import { approveFix, rejectFix } from "./fixes/actions";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // background crawl runs after the response
@@ -21,12 +23,76 @@ const when = (iso: string, tz: string) =>
   new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: tz });
 const path = (u: string) => { try { const x = new URL(u); return x.pathname + x.search; } catch { return u; } };
 
+const FIX_MSG: Record<string, string> = {
+  applied: "Approved. The result is shown below and on the Website fixes page.",
+  rejected: "Rejected. Nothing on the site was changed.",
+  busy: "Base44 is busy building the site right now. Try again in a few minutes.",
+  conflict: "Another step is running, or this fix already moved on. Refresh and try again.",
+  denied: "Only Flo Media staff can change the website.",
+  missing: "That fix wasn't found.",
+  failed: "That didn't work. Try again.",
+};
+
+type Draft = { id: number; title: string; reason: string | null; page_url: string | null; file_path: string;
+  kind: string; edits: { old_text?: string; new_text: string }[] };
+type Recent = { id: number; title: string; status: string; error: string | null };
+
+const clip = (t: string, n = 400) => (t.length > n ? t.slice(0, n) + "…" : t);
+const box = { whiteSpace: "pre-wrap" as const, fontSize: 13, padding: "4px 8px", borderRadius: 6, margin: "3px 0", overflowWrap: "anywhere" as const };
+
+/** Right-hand panel: drafted website fixes waiting for a person's approval. */
+function ApprovalPanel({ slug, drafts, recent, notLive, fix }: {
+  slug: string; drafts: Draft[]; recent: Recent[]; notLive: number; fix?: string;
+}) {
+  const hidden = (name: string, value: string | number) => <input type="hidden" name={name} value={value} />;
+  return (
+    <aside id="approvals">
+      <section className="card">
+        <div className="wh">
+          <h3>Waiting for your approval{drafts.length ? ` (${drafts.length})` : ""}</h3>
+          <Link href={`/c/${slug}/website/fixes`} className="fine">All fixes</Link>
+        </div>
+        {fix && FIX_MSG[fix] && <p className="banner">{FIX_MSG[fix]}</p>}
+        {recent.slice(0, 2).map((r) => (
+          <p key={r.id} className="banner">#{r.id} {r.title} failed: {clip(r.error ?? "", 300)}</p>
+        ))}
+        {notLive > 0 && (
+          <p className="fine"><b>{notLive}</b> approved code {notLive === 1 ? "fix is" : "fixes are"} applied but not live yet. <Link href={`/c/${slug}/website/fixes`}>Preview and publish</Link></p>
+        )}
+        {drafts.length === 0 ? <p className="empty">No drafts waiting. Ask Claude to draft fixes and they show up here.</p> : (
+          drafts.map((d) => (
+            <div key={d.id} style={{ borderTop: "1px solid #eee", padding: "10px 0" }}>
+              <div><b>#{d.id} {d.title}</b></div>
+              <div className="fine">{fixTarget(d.kind, d.file_path)}</div>
+              {d.reason && <p className="fine" style={{ margin: "4px 0" }}>{d.reason}</p>}
+              {d.kind === "create" ? (
+                <div style={{ ...box, background: "#e9f7ee" }}>{clip(d.edits[0].new_text)}</div>
+              ) : d.edits.slice(0, 2).map((e, i) => (
+                <div key={i}>
+                  <div style={{ ...box, background: "#fdecec" }}>{clip(e.old_text || "(not set)")}</div>
+                  <div style={{ ...box, background: "#e9f7ee" }}>{clip(e.new_text)}</div>
+                </div>
+              ))}
+              {d.edits.length > 2 && <div className="fine">+ {d.edits.length - 2} more changes on the Website fixes page</div>}
+              <div className="row" style={{ gap: 8, marginTop: 6 }}>
+                <form action={approveFix}>{hidden("slug", slug)}{hidden("id", d.id)}{hidden("from", "website")}<button>{approveLabel(d.kind)}</button></form>
+                <form action={rejectFix}>{hidden("slug", slug)}{hidden("id", d.id)}{hidden("from", "website")}<button className="link">Reject</button></form>
+              </div>
+            </div>
+          ))
+        )}
+        <p className="fine" style={{ marginTop: 8 }}>SEO-setting fixes go live as soon as you approve them. Code fixes are applied and build-checked first; you preview and publish those on the Website fixes page. Every fix can be undone.</p>
+      </section>
+    </aside>
+  );
+}
+
 type Page = { url: string; status_code: number | null; title: string | null; word_count: number; issues: string[] };
 
 export default async function Website({ params, searchParams }: {
-  params: Promise<{ slug: string }>; searchParams: Promise<{ msg?: string; issue?: string }>;
+  params: Promise<{ slug: string }>; searchParams: Promise<{ msg?: string; issue?: string; fix?: string }>;
 }) {
-  const [{ slug }, { msg, issue }] = await Promise.all([params, searchParams]);
+  const [{ slug }, { msg, issue, fix }] = await Promise.all([params, searchParams]);
   const { client, role } = await getClientContext(slug);
   const { supabase } = await requireUser();
   const staff = canOperate(role);
@@ -53,14 +119,25 @@ export default async function Website({ params, searchParams }: {
     );
   }
 
-  const [crawls, pagesQ, changesQ] = await Promise.all([
+  const [crawls, pagesQ, changesQ, fixesQ] = await Promise.all([
     supabase.from("website_crawls").select("status, trigger, pages_found, pages_crawled, issues_found, error, finished_at")
       .eq("client_id", client.id).order("finished_at", { ascending: false }).limit(1),
     supabase.from("website_pages").select("url, status_code, title, word_count, issues")
       .eq("client_id", client.id).is("removed_at", null).order("url").limit(1000),
     supabase.from("website_changes").select("url, kind, created_at")
       .eq("client_id", client.id).order("created_at", { ascending: false }).limit(15),
+    staff
+      ? supabase.from("site_edits").select("id, title, reason, page_url, file_path, kind, edits, status, error, updated_at")
+          .eq("client_id", client.id).in("status", ["proposed", "applied", "failed"])
+          .order("id", { ascending: true }).limit(100)
+      : Promise.resolve({ data: [] }),
   ]);
+  const fixRows = (fixesQ.data ?? []) as (Draft & Recent & { updated_at: string })[];
+  const drafts = fixRows.filter((r) => r.status === "proposed");
+  const notLive = fixRows.filter((r) => r.status === "applied").length;
+  const recentFailed = fixRows.filter((r) => r.status === "failed" && Date.now() - Date.parse(r.updated_at) < 86_400_000);
+  const panel = staff && (fixRows.length > 0 || fix)
+    ? <ApprovalPanel slug={slug} drafts={drafts} recent={recentFailed} notLive={notLive} fix={fix} /> : null;
   const last = crawls.data?.[0];
   const pages = (pagesQ.data ?? []) as Page[];
   const counts = new Map<string, number>();
@@ -71,7 +148,8 @@ export default async function Website({ params, searchParams }: {
   const clean = pages.filter((p) => p.issues.length === 0).length;
 
   return (
-    <>
+    <div className={panel ? "with-side" : undefined}>
+    <div>
       <div className="wh">
         <div>
           <h1>Website</h1>
@@ -147,6 +225,8 @@ export default async function Website({ params, searchParams }: {
           </section>
         </>
       )}
-    </>
+    </div>
+    {panel}
+    </div>
   );
 }
