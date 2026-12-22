@@ -3,8 +3,8 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 import { NextResponse, type NextRequest } from "next/server";
 
-// /api/cron authenticates with the scheduler secret; /auth/callback finishes email sign-in.
-const PUBLIC_PATHS = ["/login", "/auth/callback", "/api/cron/", "/privacy", "/terms"];
+// /api/cron authenticates with the scheduler secret; /auth/callback and /auth/accept finish email sign-in.
+const PUBLIC_PATHS = ["/login", "/auth/callback", "/auth/accept", "/api/cron/", "/privacy", "/terms"];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });

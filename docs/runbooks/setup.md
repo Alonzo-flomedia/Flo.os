@@ -69,5 +69,9 @@ npm run dev                                # http://localhost:3000
    `insert into app.scheduler_secret (id, secret_sha256) values (true, '<sha256 hex>') on conflict (id) do update set secret_sha256 = excluded.secret_sha256;`
 3. Supabase → Authentication → URL Configuration: Site URL `https://flo-os-mu.vercel.app`; add
    redirect URLs `https://flo-os-mu.vercel.app/auth/callback` and `http://localhost:3000/auth/callback`.
-4. Supabase's built-in email sender is rate-limited (a few emails per hour). Before inviting many
-   clients, set up custom SMTP (Authentication → Emails).
+4. **Required for invites:** set up custom SMTP (Authentication → Emails → SMTP Settings). Any SMTP
+   provider works. Supabase's built-in sender only delivers to the Supabase organization's own team,
+   about 2 emails an hour. Enter the SMTP password in Supabase only, never in Git or Vercel.
+5. Email wording: new people get the **Confirm signup** template, existing users get **Magic Link**.
+   Both also serve ordinary sign-ins, so use neutral text in each. Subject: `Sign in to FLO.OS`. Body:
+   `<p>You have access to FLO.OS, the Flo Media marketing console.</p><p><a href="{{ .ConfirmationURL }}">Sign in to FLO.OS</a></p><p>If you didn't expect this, ignore this email.</p>`

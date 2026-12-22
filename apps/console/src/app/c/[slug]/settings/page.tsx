@@ -1,5 +1,5 @@
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
-import { InviteForm, SettingsForm } from "./forms";
+import { InviteForm, ResendInvite, SettingsForm } from "./forms";
 import { removeMember, revokeInvite } from "./actions";
 import { setMemberFinancials } from "../analytics/report-actions";
 
@@ -96,6 +96,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
               <tbody>{open.map((i) => (
                 <tr key={i.id}>
                   <td>{i.email}</td><td>{ROLE[i.role]}</td>
+                  <td><ResendInvite id={i.id} /></td>
                   <td style={{ textAlign: "right" }}>
                     <form action={revokeInvite}>
                       <input type="hidden" name="invitation" value={i.id} />

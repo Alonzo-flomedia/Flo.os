@@ -1,6 +1,8 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/access";
+import { inviteEmailError } from "@/lib/invite-email";
+import { sendInviteEmail } from "@/lib/send-invite";
 
 export type FormState = { ok?: string; error?: string } | undefined;
 
@@ -34,7 +36,20 @@ export async function invite(_: FormState, form: FormData): Promise<FormState> {
   });
   if (error) return { error: error.code === "42501" ? error.message.replace(/^.*?: /, "") || "Not allowed." : error.message };
   revalidatePath(`/c/${String(form.get("slug"))}/settings`);
-  return { ok: `Invited ${email}. Tell them to sign in at the FLO.OS login page with "Email me a sign-in link".` };
+  const failed = await sendInviteEmail(email);
+  if (failed) return { error: inviteEmailError(failed.code, email) };
+  return { ok: `Invite email sent to ${email}.` };
+}
+
+export async function resendInvite(_: FormState, form: FormData): Promise<FormState> {
+  const { supabase } = await requireUser();
+  // RLS: only staff of this client can read its invitations, so only they can resend one.
+  const { data } = await supabase.from("client_invitations").select("email")
+    .eq("id", String(form.get("invitation"))).is("accepted_at", null).maybeSingle();
+  if (!data) return { error: "That invite was already used or cancelled." };
+  const failed = await sendInviteEmail(data.email);
+  if (failed) return { error: inviteEmailError(failed.code, data.email) };
+  return { ok: "Sent." };
 }
 
 export async function revokeInvite(form: FormData) {
