@@ -58,3 +58,88 @@ export function WonJobs({ label, title, rows, total }: { label: React.ReactNode;
     </>
   );
 }
+
+/** A period picker that switches as soon as a value is picked. */
+export function AutoSelect(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select {...props} onChange={(e) => e.currentTarget.form?.requestSubmit()} />;
+}
+
+export type SortCol = { label: string; num?: boolean };
+export type SortRow = { key: string; cells: React.ReactNode[]; values: (number | string | null)[] };
+
+/** A table whose columns sort on click: first click largest first, second click smallest first. */
+export function SortTable({ cols, rows, foot, className = "num" }: {
+  cols: SortCol[]; rows: SortRow[]; foot?: React.ReactNode; className?: string;
+}) {
+  const [sort, setSort] = useState<{ col: number; desc: boolean } | null>(null);
+  const sorted = sort == null ? rows : [...rows].sort((a, b) => {
+    const x = a.values[sort.col], y = b.values[sort.col];
+    if (x == null && y == null) return 0;
+    if (x == null) return 1; // blanks always last
+    if (y == null) return -1;
+    const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+    return sort.desc ? -c : c;
+  });
+  const click = (i: number) => setSort((s) => {
+    if (!s || s.col !== i) return { col: i, desc: cols[i].num !== false && i > 0 };
+    return { col: i, desc: !s.desc };
+  });
+  return (
+    <div className="scroll-x"><table className={className}>
+      <thead><tr>{cols.map((c, i) => (
+        <th key={c.label} aria-sort={sort?.col === i ? (sort.desc ? "descending" : "ascending") : undefined}>
+          <button type="button" className="sort" onClick={() => click(i)} title="Sort">
+            {c.label}<span className="arrow">{sort?.col === i ? (sort.desc ? " ▼" : " ▲") : " ↕"}</span>
+          </button>
+        </th>
+      ))}</tr></thead>
+      <tbody>
+        {sorted.map((r) => <tr key={r.key}>{r.cells.map((c, i) => <td key={i}>{c}</td>)}</tr>)}
+        {foot}
+      </tbody>
+    </table></div>
+  );
+}
+
+type SpendKey = "hide" | "blended" | "ad_only";
+
+/**
+ * Hide spend and the CPL mode switch instantly: every version is already on the page and the choice
+ * is saved in the background, so the next visit opens the same way.
+ */
+export function SpendViews({ initial, views, save, printTitle, left, under }: {
+  initial: SpendKey; views: Partial<Record<SpendKey, React.ReactNode>>; left?: React.ReactNode; under?: React.ReactNode;
+  save: (choice: { hide_spend: boolean; cpl_mode: "blended" | "ad_only" }) => Promise<boolean>;
+  printTitle: string;
+}) {
+  const [cur, setCur] = useState<SpendKey>(initial);
+  const [mode, setMode] = useState<"blended" | "ad_only">(initial === "ad_only" ? "ad_only" : "blended");
+  const go = (next: SpendKey) => {
+    setCur(next);
+    const m = next === "hide" ? mode : next;
+    if (next !== "hide") setMode(next);
+    void save({ hide_spend: next === "hide", cpl_mode: m });
+  };
+  const canSpend = views.blended != null;
+  return (
+    <>
+      <div className="wh no-print">
+      {left ?? <span />}
+      <div className="row spend-bar">
+        {canSpend && cur !== "hide" && (
+          <div className="seg">
+            <button className={cur === "blended" ? "on" : ""} onClick={() => go("blended")}>Blended</button>
+            <button className={cur === "ad_only" ? "on" : ""} onClick={() => go("ad_only")}>Ad spend only</button>
+          </div>
+        )}
+        {canSpend && <button className="secondary" onClick={() => go(cur === "hide" ? mode : "hide")}>{cur === "hide" ? "Show spend" : "Hide spend"}</button>}
+        <PrintButton title={printTitle} />
+      </div>
+      </div>
+      {under}
+      {(Object.keys(views) as SpendKey[]).map((k) => (
+        <div key={k} className={k === cur ? "" : "v-off"}>{views[k]}</div>
+      ))}
+    </>
+  );
+}

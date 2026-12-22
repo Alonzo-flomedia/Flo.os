@@ -272,3 +272,11 @@ def test_import_key_is_unique_per_client(conn):
     conn.execute(q, (CLIENT_A,))
     with pytest.raises(psycopg.errors.UniqueViolation):
         conn.execute(q, (CLIENT_A,))
+
+
+def test_source_color_must_be_a_hex_color(conn):
+    act_as(conn, OPERATOR_A)
+    sid = rows(conn, "select id from public.lead_sources where client_id = %s limit 1", (CLIENT_A,))[0][0]
+    conn.execute("update public.lead_sources set color = '#336699' where id = %s", (sid,))
+    with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
+        conn.execute("update public.lead_sources set color = 'navy' where id = %s", (sid,))

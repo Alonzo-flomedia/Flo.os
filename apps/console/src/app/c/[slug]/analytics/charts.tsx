@@ -1,10 +1,9 @@
 "use client";
 import { PALETTE } from "@/lib/reporting";
 import {
-  Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 
-// FLO.OS palette: distinct, readable on white, same order everywhere so a source keeps its color.
 const usd0 = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const usd = (n: number) => (Math.abs(n) >= 1000 ? usd0(n) : `$${n.toFixed(2)}`);
 
@@ -49,16 +48,36 @@ export function TrendChart({ data, showSpend }: { data: { label: string; leads: 
   );
 }
 
-export function WeeklyBars({ data, series }: { data: Record<string, number | string>[]; series: { key: string; name: string; color: string }[] }) {
+type WeekTipProps = { active?: boolean; label?: string; payload?: { name?: string; value?: number; color?: string; payload?: Record<string, number | string> }[] };
+
+/** Hovering a week: "Week of Oct 18 · 19 leads", then each source, largest first. */
+function WeekTip({ active, label, payload }: WeekTipProps) {
+  if (!active || !payload?.length) return null;
+  const total = Number(payload[0].payload?._total ?? 0);
+  const items = payload.filter((p) => Number(p.value) > 0).sort((a, b) => Number(b.value) - Number(a.value));
   return (
-    <ResponsiveContainer width="100%" height={300}>
-      <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+    <div className="wk-tip">
+      <b>Week of {label} · Total: {total} lead{total === 1 ? "" : "s"}</b>
+      {items.map((p) => <div key={p.name} className="i"><i style={{ background: p.color }} />{p.name}: {p.value}</div>)}
+    </div>
+  );
+}
+
+export function WeeklyBars({ data, series }: { data: Record<string, number | string>[]; series: { key: string; name: string; color: string }[] }) {
+  const rows = data.map((d) => ({ ...d, _total: series.reduce((a, x) => a + Number(d[x.key] ?? 0), 0) }));
+  return (
+    <ResponsiveContainer width="100%" height={340}>
+      <BarChart data={rows} margin={{ top: 22, right: 8, bottom: 0, left: 0 }}>
         <CartesianGrid stroke="#e3e3de" vertical={false} />
         <XAxis dataKey="label" tick={{ fontSize: 11 }} />
         <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
-        <Tooltip />
+        <Tooltip content={<WeekTip />} cursor={{ fill: "rgba(0,0,0,0.05)" }} />
         <Legend wrapperStyle={{ fontSize: 12 }} />
-        {series.map((s) => <Bar key={s.key} dataKey={s.key} name={s.name} stackId="a" fill={s.color} isAnimationActive={false} />)}
+        {series.map((s, i) => (
+          <Bar key={s.key} dataKey={s.key} name={s.name} stackId="a" fill={s.color} isAnimationActive={false}>
+            {i === series.length - 1 && <LabelList dataKey="_total" position="top" style={{ fontSize: 11, fill: "#555" }} />}
+          </Bar>
+        ))}
       </BarChart>
     </ResponsiveContainer>
   );

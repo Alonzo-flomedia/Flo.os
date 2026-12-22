@@ -1,8 +1,7 @@
 import type { Client } from "@flo-os/contracts";
 import type { ReportData } from "@/lib/report-data";
-import { formatMoney, weeklyReport, weeklyStats, type WeekRow } from "@/lib/reporting";
+import { formatMoney, sourceColors, weeklyReport, weeklyStats, type WeekRow } from "@/lib/reporting";
 import { WeeklyBars } from "./charts";
-import { PALETTE } from "@/lib/reporting";
 import { PrintButton } from "./controls";
 
 const short = (day: string) => new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -19,7 +18,7 @@ export function WeeklyView({ client, data, sp }: { client: Client; data: ReportD
   const weeks = all.slice(-n);
   const counted = data.input.sources.filter((s) => s.counted);
   const stats = weeklyStats(weeks, counted);
-  const colors = new Map(counted.map((s, i) => [s.id, PALETTE[i % PALETTE.length]]));
+  const colors = sourceColors(data.input.sources);
   const used = counted.filter((s) => weeks.some((w) => (w.leadsBySource.get(s.id) ?? 0) > 0));
   const chart = weeks.map((w) => ({ label: short(w.start), ...Object.fromEntries(used.map((s) => [s.id, w.leadsBySource.get(s.id) ?? 0])) }));
   const last = all[all.length - 1], prior = all[all.length - 2];
@@ -31,7 +30,7 @@ export function WeeklyView({ client, data, sp }: { client: Client; data: ReportD
   );
 
   return (
-    <>
+    <div className="report-wide">
       <div className="print-only print-head"><h1>{client.name} — Weekly Performance Report</h1><p>Last {n} completed weeks</p></div>
       <div className="wh no-print">
         <form className="seg" method="get">
@@ -50,23 +49,25 @@ export function WeeklyView({ client, data, sp }: { client: Client; data: ReportD
         <div className="kpi"><span>Top channel</span><strong className="small">{stats.top?.name ?? "—"}</strong>{stats.top && <small>{stats.top.leads} leads</small>}</div>
       </div>
 
+      <div className="report-grid">
       <section className="card">
-        <h3>Leads per week by source</h3>
+        <h3>Leads per week by source <span className="fine">hover a week for its total</span></h3>
         {used.length === 0 ? <p className="empty">No leads in these weeks.</p>
           : <WeeklyBars data={chart} series={used.map((s) => ({ key: s.id, name: s.name, color: colors.get(s.id)! }))} />}
       </section>
 
-      {last && prior && (
+      {last && prior ? (
         <section className="card">
           <h3>Last week · sales pipeline <span className="fine">{short(last.start)} – {short(last.end)}</span></h3>
-          <div className="kpis">
+          <div className="kpis two">
             <div className="kpi"><span>Estimates scheduled</span><strong>{last.scheduled}</strong><Delta now={last.scheduled} prev={prior.scheduled} /><small>Appointments booked</small></div>
             <div className="kpi"><span>Estimates sent</span><strong>{last.sent}</strong><Delta now={last.sent} prev={prior.sent} /><small>First estimate per job</small></div>
             <div className="kpi"><span>Jobs signed</span><strong>{last.signed}</strong><Delta now={last.signed} prev={prior.signed} /><small>First signature per job</small></div>
             <div className="kpi"><span>Signed value</span><strong>{formatMoney(last.signedValue)}</strong><Delta now={last.signedValue} prev={prior.signedValue} money /><small>Value of jobs signed</small></div>
           </div>
         </section>
-      )}
+      ) : <div />}
+      </div>
 
       <section className="card">
         <h3>Weekly scorecard</h3>
@@ -83,6 +84,6 @@ export function WeeklyView({ client, data, sp }: { client: Client; data: ReportD
         </table></div>
         <p className="fine">Signed value is the first signed estimate only; change orders never count. A unit job in a job group adds its value in the week it was signed.</p>
       </section>
-    </>
+    </div>
   );
 }

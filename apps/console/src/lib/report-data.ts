@@ -48,7 +48,7 @@ export async function loadReportData(
   const financials = fin === true;
   const [leads, src, pb, crm, ppl, notes, groups, prefs, sync] = await Promise.all([
     allLeads(supabase, id),
-    supabase.from("lead_sources").select("id, name, counted, sort_order, active").eq("client_id", id).order("sort_order").order("name"),
+    supabase.from("lead_sources").select("id, name, counted, sort_order, active, color").eq("client_id", id).order("sort_order").order("name"),
     supabase.from("client_playbook").select("*").eq("client_id", id).maybeSingle(),
     supabase.from("crm_settings").select("sales_rep_field").eq("client_id", id).maybeSingle(),
     supabase.from("salespeople").select("id, name, active, sort_order").eq("client_id", id).order("sort_order").order("name"),

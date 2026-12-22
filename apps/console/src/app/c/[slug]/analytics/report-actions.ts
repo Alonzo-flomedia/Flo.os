@@ -35,6 +35,16 @@ export async function savePreference(form: FormData) {
   done(slug, str(form, "back"), error ? "Couldn't save that preference." : undefined);
 }
 
+/** The same choices, saved in the background from the instant switch (no page reload). */
+export async function setPreference(slug: string, choice: { hide_spend: boolean; cpl_mode: "blended" | "ad_only" }) {
+  await getClientContext(slug);
+  const { supabase, user } = await requireUser();
+  const { error } = await supabase.from("user_preferences").upsert(
+    { user_id: user.id, hide_spend: choice.hide_spend === true, cpl_mode: choice.cpl_mode === "ad_only" ? "ad_only" : "blended", updated_at: new Date().toISOString() },
+    { onConflict: "user_id" });
+  return !error;
+}
+
 /** Edit Month: notes and per-source spend overrides (ADR 0009 answer B). Staff only. */
 export async function saveMonth(form: FormData) {
   const { slug, client, supabase } = await staff(form);
@@ -186,10 +196,14 @@ export async function saveCountingRules(form: FormData) {
 export async function saveCountedSources(form: FormData) {
   const { slug, client, supabase } = await staff(form);
   const on = new Set(form.getAll("counted").map(String));
-  const { data } = await supabase.from("lead_sources").select("id, counted").eq("client_id", client.id);
+  const { data } = await supabase.from("lead_sources").select("id, counted, color").eq("client_id", client.id);
   for (const s of data ?? []) {
     const want = on.has(String(s.id));
-    if (s.counted !== want) await supabase.from("lead_sources").update({ counted: want }).eq("id", s.id).eq("client_id", client.id);
+    const raw = str(form, `color_${s.id}`).toLowerCase();
+    const color = /^#[0-9a-f]{6}$/.test(raw) ? raw : (s.color ?? null);
+    if (s.counted !== want || color !== (s.color ?? null)) {
+      await supabase.from("lead_sources").update({ counted: want, color }).eq("id", s.id).eq("client_id", client.id);
+    }
   }
-  done(slug, "/setup", "Counted sources saved.");
+  done(slug, "/setup", "Counted sources and colors saved.");
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
-import { formatMoney } from "@/lib/reporting";
+import { formatMoney, sourceColors } from "@/lib/reporting";
 import {
   deleteSpendLine, endJobGroup, saveCountedSources, saveCountingRules, saveJobGroup, saveSalesperson, saveSpendLine,
 } from "../report-actions";
@@ -25,7 +25,7 @@ export default async function ReportingSetup({ params, searchParams }: {
   const id = client.id;
   const { data: fin } = await supabase.rpc("my_financials", { p_client: id });
   const [src, pb, ppl, grp, lines, tags, accts, conns] = await Promise.all([
-    supabase.from("lead_sources").select("id, name, counted, active").eq("client_id", id).order("sort_order").order("name"),
+    supabase.from("lead_sources").select("id, name, counted, active, color").eq("client_id", id).order("sort_order").order("name"),
     supabase.from("client_playbook").select("*").eq("client_id", id).maybeSingle(),
     supabase.from("salespeople").select("id, name, active").eq("client_id", id).order("sort_order").order("name"),
     supabase.from("crm_job_groups").select("id, name, decision, parent_job_id, child_job_ids, job_numbers, note, active").eq("client_id", id).eq("active", true).order("created_at"),
@@ -34,7 +34,8 @@ export default async function ReportingSetup({ params, searchParams }: {
     supabase.from("spend_line_accounts").select("spend_line_id, connection_id, campaign_type").eq("client_id", id),
     supabase.from("connections").select("id, provider, external_account_id, status").eq("client_id", id).in("provider", ["google_ads", "meta_ads"]),
   ]);
-  const sources = (src.data ?? []) as { id: string; name: string; counted: boolean; active: boolean }[];
+  const sources = (src.data ?? []) as { id: string; name: string; counted: boolean; active: boolean; color: string | null }[];
+  const colorOf = sourceColors(sources.map((x, i) => ({ ...x, sort_order: i })));
   const p = (pb.data ?? {}) as Record<string, unknown>;
   const weights = { set_rate: 30, avg_job: 30, cpl: 20, cpa: 20, ...((p.ranking_weights as object) ?? {}) };
   const people = (ppl.data ?? []) as { id: string; name: string; active: boolean }[];
@@ -111,11 +112,18 @@ export default async function ReportingSetup({ params, searchParams }: {
       </section>
 
       <section className="card" id="sources">
-        <h3>Counted lead sources</h3>
+        <h3>Counted lead sources and colors</h3>
+        <p className="fine">The color is used for the source everywhere in the reports (tables, pies, weekly chart).</p>
         <form action={saveCountedSources}>
           {base}
-          <div className="checks">{sources.map((s) => <label key={s.id}><input type="checkbox" name="counted" value={s.id} defaultChecked={s.counted} disabled={!staff} />{s.name}{!s.active && <span className="fine"> (inactive)</span>}</label>)}</div>
-          {staff && <p><button>Save counted sources</button></p>}
+          <div className="checks">{sources.map((s) => (
+            <label key={s.id}>
+              <input type="checkbox" name="counted" value={s.id} defaultChecked={s.counted} disabled={!staff} />
+              <input type="color" name={`color_${s.id}`} defaultValue={s.color ?? colorOf.get(s.id) ?? "#9ca3af"} disabled={!staff} title={`Color for ${s.name}`} style={{ width: 28, height: 22, padding: 0, border: 0 }} />
+              {s.name}{!s.active && <span className="fine"> (inactive)</span>}
+            </label>
+          ))}</div>
+          {staff && <p><button>Save sources and colors</button></p>}
         </form>
       </section>
 

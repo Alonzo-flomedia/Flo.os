@@ -28,7 +28,7 @@ export type RLead = {
   child_signings?: { at: string; value: number }[] | null;
 };
 
-export type RSource = { id: string; name: string; counted: boolean; sort_order: number; active?: boolean };
+export type RSource = { id: string; name: string; counted: boolean; sort_order: number; active?: boolean; color?: string | null };
 
 export type RankingWeights = { set_rate: number; avg_job: number; cpl: number; cpa: number };
 
@@ -541,3 +541,8 @@ export function weeklyStats(weeks: WeekRow[], sources: RSource[]) {
 
 /** Source colors for charts and table dots (shared by server and browser code). */
 export const PALETTE = ["#1f5eff", "#e07a1f", "#1e7a3c", "#b42318", "#7a4ddb", "#0f8a8a", "#c2418f", "#6b6b66", "#a15c00", "#3d8bfd", "#5c7c2a", "#8c5a3c", "#4b5563", "#d4a017", "#2f4858"];
+
+/** Each counted source's color: its own setting, else the next palette color (stable by list order). */
+export function sourceColors(sources: RSource[]): Map<string, string> {
+  return new Map(sources.filter((x) => x.counted).map((x, i) => [x.id, x.color || PALETTE[i % PALETTE.length]]));
+}
