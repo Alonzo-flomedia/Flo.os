@@ -1,7 +1,7 @@
 # FLO.OS
 
 Flo Media's multi-tenant AI marketing operating system for construction companies.
-Spec: *FLO.OS Build Specification v2* (Dec 17, 2026). Current milestone: **foundation** — see
+Spec: *FLO.OS Build Specification v2* (Dec 17, 2026). What works today:
 [BUILD_STATUS.md](BUILD_STATUS.md).
 
 ```

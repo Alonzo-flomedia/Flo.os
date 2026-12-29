@@ -15,7 +15,7 @@ export default async function PlaybookPage({ params, searchParams }: {
   const [{ slug }, { msg, err }] = await Promise.all([params, searchParams]);
   const { client, role } = await getClientContext(slug);
   const { supabase } = await requireUser();
-  const setup = await loadSetup(supabase, client.id);
+  const setup = await loadSetup(supabase, client);
   const pb = setup.playbook;
   const staff = canOperate(role);
   const ro = !staff;

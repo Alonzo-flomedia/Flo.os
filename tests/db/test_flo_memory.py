@@ -102,12 +102,12 @@ def lead(conn, sid, days_ago, status="new", value=None):
 def test_expectation_is_measured_and_verdict_suggested(conn):
     act_as(conn, ADMIN)
     sid = rows(conn, "select id from public.lead_sources where client_id = %s and name = 'Google Ads'", (CLIENT_A,))[0][0]
-    for d in (1, 2, 3):
+    for d in (4, 5, 6):
         lead(conn, sid, d)
-    lead(conn, sid, 4, "won", 20000)
+    lead(conn, sid, 7, "won", 20000)
     conn.execute(
         "insert into public.flo_memory (client_id, kind, title, happened_on, review_on, metric) "
-        "values (%s, 'decision', 'Raised Google Ads budget', current_date - 10, current_date, %s)",
+        "values (%s, 'decision', 'Raised Google Ads budget', current_date - 10, current_date - 2, %s)",
         (CLIENT_A, json.dumps({"metric": "leads", "comparator": "at_least", "target": 4, "channel": "paid_search"})))
     set_secret(conn)
     act_as(conn, None)
@@ -130,7 +130,7 @@ def test_lead_volume_observation_once_per_week(conn):
     sid = rows(conn, "select id from public.lead_sources where client_id = %s and name = 'Referral'", (CLIENT_A,))[0][0]
     for d in range(8, 36, 2):   # 14 leads over the prior 4 weeks -> 3.5/week
         lead(conn, sid, d)
-    for d in range(0, 7):       # 7 this week -> up 100%
+    for d in range(1, 8):       # 7 in the last 7 full days -> up 100%
         lead(conn, sid, d)
     set_secret(conn)
     act_as(conn, None)

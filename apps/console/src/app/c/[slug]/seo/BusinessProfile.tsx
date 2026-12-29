@@ -1,6 +1,7 @@
 import type { requireUser } from "@/lib/access";
 import { tokenFor, type ConnRow } from "@/lib/connections";
 import { daysAgo, listGbpLocations, type Option } from "@/lib/google";
+import { allRows } from "@/lib/all-rows";
 import { whenIn } from "@/lib/time";
 import { addLocation, chooseLocation, disconnect, refresh } from "./actions";
 
@@ -43,13 +44,15 @@ export async function BusinessProfile({ db, clientId, slug, tz, configured, addi
 
   const ids = locations.map((c) => c.id);
   const start = daysAgo(28), end = daysAgo(1);
-  const [d, r, p] = ids.length === 0 ? [{ data: [] }, { data: [] }, { data: [] }] : await Promise.all([
-    db.from("gbp_daily").select("*").in("connection_id", ids).gte("day", start).lte("day", end).order("day").limit(20000),
-    db.from("gbp_reviews").select("connection_id, review_id, rating, comment, created_at, replied")
-      .in("connection_id", ids).order("created_at", { ascending: false }).limit(2000),
+  const [days, reviews, p] = ids.length === 0 ? [[], [], { data: [] }] : await Promise.all([
+    allRows<Day>((from, to) => db.from("gbp_daily").select("*").in("connection_id", ids).gte("day", start).lte("day", end)
+      .order("day").order("connection_id").range(from, to)),
+    allRows<Review>((from, to) => db.from("gbp_reviews").select("connection_id, review_id, rating, comment, created_at, replied")
+      .in("connection_id", ids).order("created_at", { ascending: false })
+      .order("connection_id").order("review_id").range(from, to)),
     db.from("gbp_profiles").select("connection_id, title, average_rating, total_reviews").in("connection_id", ids),
   ]);
-  const days = (d.data ?? []) as Day[], reviews = (r.data ?? []) as Review[], profiles = (p.data ?? []) as Profile[];
+  const profiles = (p.data ?? []) as Profile[];
 
   const connectHref = `/api/connect/google/start?client=${encodeURIComponent(slug)}&provider=google_business_profile`;
   const base = `/c/${encodeURIComponent(slug)}/seo`;

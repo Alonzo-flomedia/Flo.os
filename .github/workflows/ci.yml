@@ -1,8 +1,8 @@
 name: ci
+# Every branch is tested, so a commit can pass before it is allowed onto main (which deploys).
 on:
   pull_request:
   push:
-    branches: [main]
 
 permissions:
   contents: read

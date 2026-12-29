@@ -1,9 +1,10 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { allRows } from "./all-rows";
 import {
-  DEFAULT_WEIGHTS, addDays, addMonths, monthOf,
+  addDays, addMonths, monthOf, reportSettings,
   type AdActuals, type CplMode, type JobGroupInfo, type MonthSpend, type RLead, type ReportInput,
-  type ReportSettings, type RSource, type SpendLine,
+  type RSource, type SpendLine,
 } from "./reporting";
 
 /**
@@ -29,22 +30,21 @@ export type ReportData = {
 const LEAD_COLS = "id, received_at, lead_source_id, status, job_value, appointment_at, contact_name, external_source, external_id, "
   + "crm_number, sales_rep, appointment_set_at, first_estimate_sent_on, first_signed_at, first_signed_value, child_signings";
 
-async function allLeads(supabase: SupabaseClient, clientId: string): Promise<RLead[]> {
-  const out: RLead[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase.from("leads").select(LEAD_COLS).eq("client_id", clientId)
-      .order("received_at").range(from, from + 999);
-    if (error) throw new Error(error.message);
-    out.push(...((data ?? []) as unknown as RLead[]));
-    if (!data || data.length < 1000) return out;
-  }
+const allLeads = (supabase: SupabaseClient, clientId: string) => allRows<RLead>((from, to) =>
+  supabase.from("leads").select(LEAD_COLS).eq("client_id", clientId).order("received_at").order("id").range(from, to));
+
+/** Stops the report when a read it counts with failed, instead of showing a wrong number or $0. */
+function must(...results: { error: { message: string } | null }[]) {
+  const bad = results.find((r) => r.error);
+  if (bad) throw new Error(bad.error!.message);
 }
 
 export async function loadReportData(
   supabase: SupabaseClient, client: { id: string; business_timezone: string },
 ): Promise<ReportData> {
   const id = client.id;
-  const { data: fin } = await supabase.rpc("my_financials", { p_client: id });
+  const { data: fin, error: finError } = await supabase.rpc("my_financials", { p_client: id });
+  must({ error: finError });
   const financials = fin === true;
   const [leads, src, pb, crm, ppl, notes, groups, prefs, sync] = await Promise.all([
     allLeads(supabase, id),
@@ -57,19 +57,8 @@ export async function loadReportData(
     supabase.from("user_preferences").select("hide_spend, cpl_mode").maybeSingle(),
     supabase.rpc("crm_last_sync", { p_client: id }),
   ]);
-  const p = (pb.data ?? {}) as Record<string, unknown>;
-  const settings: ReportSettings = {
-    tz: client.business_timezone,
-    appointment_rule: p.appointment_rule === "field_only" ? "field_only" : "stage_or_field",
-    close_rate_basis: p.close_rate_basis === "appointments" ? "appointments" : "leads",
-    spam_counts: p.spam_counts === true,
-    month_boundary: p.month_boundary === "utc" ? "utc" : "business_tz",
-    reporting_starts_on: (p.reporting_starts_on as string | null) ?? null,
-    week_starts_on: p.week_starts_on === 1 ? 1 : 0,
-    ranking_weights: { ...DEFAULT_WEIGHTS, ...((p.ranking_weights as object | null) ?? {}) },
-    spend_total_includes_untagged: p.spend_total_includes_untagged !== false,
-    weekly_highlight_source: (p.weekly_highlight_source as string | null) ?? null,
-  };
+  must(src, pb, groups);
+  const settings = reportSettings(pb.data, client.business_timezone);
   const sourcesAll = ((src.data ?? []) as (RSource & { active: boolean })[]);
 
   // Spend: RLS returns nothing without the financials permission, so these stay empty.
@@ -84,6 +73,7 @@ export async function loadReportData(
       supabase.from("source_month_spend").select("month, lead_source_id, kind, amount").eq("client_id", id),
       supabase.rpc("ad_history_start", { p_client: id }),
     ]);
+    must(l, tags, accts, ms, hist);
     const tagMap = new Map<string, string[]>();
     for (const t of (tags.data ?? []) as { spend_line_id: string; lead_source_id: string }[]) {
       tagMap.set(t.spend_line_id, [...(tagMap.get(t.spend_line_id) ?? []), t.lead_source_id]);
@@ -101,7 +91,8 @@ export async function loadReportData(
     const firstDay = new Map(((hist.data ?? []) as { connection_id: string; first_day: string }[]).map((h) => [h.connection_id, h.first_day]));
     if (acctMap.size && firstDay.size) {
       const from = [...firstDay.values()].sort()[0];
-      const { data: cost } = await supabase.rpc("ad_spend_by_month", { p_client: id, p_from: from, p_to: addDays(new Date().toISOString().slice(0, 10), 1) });
+      const { data: cost, error: costError } = await supabase.rpc("ad_spend_by_month", { p_client: id, p_from: from, p_to: addDays(new Date().toISOString().slice(0, 10), 1) });
+      must({ error: costError });
       for (const r of (cost ?? []) as { spend_line_id: string; month: string; cost: number }[]) {
         const month = String(r.month).slice(0, 7);
         const covered = (acctMap.get(r.spend_line_id) ?? []).every((c) => firstDay.has(c) && firstDay.get(c)! <= `${month}-01`);

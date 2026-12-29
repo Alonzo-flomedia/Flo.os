@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
+import { PROBLEM_PAGE, problemText, trendText, type ClientAlerts } from "@/lib/health";
 import { whenIn } from "@/lib/time";
 import { addNote, setNoteDone } from "./notes/actions";
 
@@ -21,10 +23,13 @@ export default async function Overview({ params, searchParams }: {
   const tz = client.business_timezone;
 
   let notes: Note[] = [];
+  let alerts: ClientAlerts | null = null;
   if (staff) {
     const { supabase } = await requireUser();
-    const { data } = await supabase.from("client_notes").select("id, title, details, status, created_at, done_at")
-      .eq("client_id", client.id).order("created_at", { ascending: false }).limit(100);
+    const [{ data }, { data: a }] = await Promise.all([supabase.from("client_notes").select("id, title, details, status, created_at, done_at")
+      .eq("client_id", client.id).order("created_at", { ascending: false }).limit(100),
+      supabase.rpc("client_alerts", { p_client: client.id })]);
+    alerts = (a as ClientAlerts | null) ?? null;
     notes = (data ?? []) as Note[];
   }
   const open = notes.filter((n) => n.status === "open");
@@ -35,6 +40,8 @@ export default async function Overview({ params, searchParams }: {
     <>
       <h1>{client.name}</h1>
       <p className="sub">Overview</p>
+
+      {staff && <Attention alerts={alerts} slug={slug} tz={tz} />}
 
       {staff && (
         <section className="card" id="notes">
@@ -75,14 +82,6 @@ export default async function Overview({ params, searchParams }: {
       )}
 
       <section className="card">
-        <h3>Performance</h3>
-        <p className="empty">
-          No metrics yet. KPIs appear once ingestion, the lead ledger and reconciliation checks are live
-          (Phase 1). Nothing on this screen is estimated or sample data.
-        </p>
-      </section>
-
-      <section className="card">
         <h3>Client profile</h3>
         <dl className="facts">
           <dt>Business timezone</dt><dd>{client.business_timezone}</dd>
@@ -92,5 +91,29 @@ export default async function Overview({ params, searchParams }: {
         </dl>
       </section>
     </>
+  );
+}
+
+/** What's wrong or unusual right now. Worked out live, so it clears itself once it's fixed. */
+function Attention({ alerts, slug, tz }: { alerts: ClientAlerts | null; slug: string; tz: string }) {
+  const items: { text: string; href: string; link: string; bad?: boolean }[] = [];
+  if (alerts) {
+    for (const p of alerts.problems) items.push({ text: problemText(p, tz), href: `/c/${slug}/${PROBLEM_PAGE[p.provider] ?? "integrations"}`, link: "Check the connection", bad: true });
+    if (alerts.leads?.notable) items.push({ text: trendText("Leads", alerts.leads), href: `/c/${slug}/analytics?tab=weekly`, link: "Open the weekly view" });
+    if (alerts.clicks?.notable) items.push({ text: trendText("Google search clicks", alerts.clicks), href: `/c/${slug}/seo`, link: "Open SEO" });
+  }
+  return (
+    <section className="card">
+      <h3>Needs attention{items.length ? ` (${items.length})` : ""}</h3>
+      {!alerts ? <p className="empty">These checks couldn't run just now, so this isn't an all-clear. Try reloading the page.</p>
+        : items.length === 0 ? <p className="empty">Every connected account is syncing.{alerts.leads || alerts.clicks ? ` No big swings in ${[alerts.leads && "leads", alerts.clicks && "search clicks"].filter(Boolean).join(" or ")} this past week.` : ""}</p>
+        : items.map((i) => (
+          <p key={i.text} style={{ margin: "8px 0" }}>
+            <span className={i.bad ? "err" : "warn-text"}>{i.text}</span> <Link href={i.href} className="fine">{i.link} →</Link>
+          </p>
+        ))}
+      {alerts && !alerts.leads && !alerts.leads_stale && <p className="fine">Leads aren't compared yet: that takes 5 weeks of lead history.</p>}
+      {alerts?.leads_stale && <p className="fine">Lead trends are paused until JobTread syncs again, so old data can't look like a drop in leads.</p>}
+    </section>
   );
 }

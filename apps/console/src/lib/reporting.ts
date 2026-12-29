@@ -180,6 +180,98 @@ export function countedLeads(leads: RLead[], sources: RSource[], s: ReportSettin
     && (!s.reporting_starts_on || dayIn(l.received_at, monthTz(s)) >= s.reporting_starts_on));
 }
 
+/** The counting rules from a client_playbook row (missing columns fall back to the defaults). */
+export function reportSettings(playbook: object | null | undefined, tz: string): ReportSettings {
+  const p = (playbook ?? {}) as Record<string, unknown>;
+  return {
+    tz,
+    appointment_rule: p.appointment_rule === "field_only" ? "field_only" : "stage_or_field",
+    close_rate_basis: p.close_rate_basis === "appointments" ? "appointments" : "leads",
+    spam_counts: p.spam_counts === true,
+    month_boundary: p.month_boundary === "utc" ? "utc" : "business_tz",
+    reporting_starts_on: (p.reporting_starts_on as string | null) ?? null,
+    week_starts_on: p.week_starts_on === 1 ? 1 : 0,
+    ranking_weights: { ...DEFAULT_WEIGHTS, ...((p.ranking_weights as object | null) ?? {}) },
+    spend_total_includes_untagged: p.spend_total_includes_untagged !== false,
+    weekly_highlight_source: (p.weekly_highlight_source as string | null) ?? null,
+  };
+}
+
+export type Summary = {
+  leads: number; appointments: number; won: number; revenue: number;
+  /** null when there is nothing to divide by */
+  closeRate: number | null; setRate: number | null;
+};
+
+/**
+ * Lead totals for any set of leads, by the same rules as the period reports (ADR 0010).
+ * The database's app.counted_leads() mirrors these rules; tests/fixtures/lead_counting.json holds
+ * both to the same answers.
+ */
+export function summarize(leads: RLead[], sources: RSource[], s: ReportSettings): Summary {
+  const counted = countedLeads(leads, sources, s);
+  const won = counted.filter(isWon);
+  const appointments = counted.filter((l) => isAppointment(l, s)).length;
+  const base = s.close_rate_basis === "appointments" ? appointments : counted.length;
+  return {
+    leads: counted.length, appointments, won: won.length,
+    revenue: won.reduce((a, l) => a + valueOf(l), 0),
+    closeRate: base > 0 ? won.length / base : null,
+    setRate: counted.length > 0 ? appointments / counted.length : null,
+  };
+}
+
+// ---- goals: progress inside the current month, quarter or year ----
+function zonedMidnight(y: number, m: number, d: number, tz: string): Date {
+  // Find the UTC instant that is 00:00 on y-m-d in tz (handles daylight saving).
+  let t = Date.UTC(y, m - 1, d);
+  for (let i = 0; i < 2; i++) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+      timeZone: tz, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hourCycle: "h23",
+    }).formatToParts(new Date(t)).map((x) => [x.type, Number(x.value)]));
+    const shown = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+    t -= shown - Date.UTC(y, m - 1, d);
+  }
+  return new Date(t);
+}
+
+export function periodRange(period: "month" | "quarter" | "year", tz: string, now = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "numeric" })
+    .formatToParts(now).map((x) => [x.type, Number(x.value)]));
+  const y = p.year, m = p.month;
+  const startMonth = period === "month" ? m : period === "quarter" ? Math.floor((m - 1) / 3) * 3 + 1 : 1;
+  const endM = startMonth + (period === "month" ? 1 : period === "quarter" ? 3 : 12);
+  const start = zonedMidnight(y, startMonth, 1, tz);
+  const end = zonedMidnight(endM > 12 ? y + 1 : y, endM > 12 ? endM - 12 : endM, 1, tz);
+  const label = period === "month"
+    ? start.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: tz })
+    : period === "quarter" ? `Q${Math.ceil(startMonth / 3)} ${y}` : String(y);
+  return { start, end, label, elapsed: Math.min(1, (now.getTime() - start.getTime()) / (end.getTime() - start.getTime())) };
+}
+
+export type GoalRule = {
+  metric: string; period: "month" | "quarter" | "year"; target: number;
+  channel?: string | null; lead_source_id?: string | null;
+};
+
+/** Progress on one goal. Uses the client's month boundary, so a monthly goal matches the monthly card. */
+export function goalProgress(
+  goal: GoalRule, leads: RLead[], sources: (RSource & { channel?: string })[], s: ReportSettings, now = new Date(),
+) {
+  const r = periodRange(goal.period, monthTz(s), now);
+  const inScope = sources.filter((x) =>
+    goal.lead_source_id ? x.id === goal.lead_source_id : goal.channel ? x.channel === goal.channel : true);
+  const t = summarize(leads.filter((l) => {
+    const at = Date.parse(l.received_at);
+    return at >= r.start.getTime() && at < r.end.getTime();
+  }), inScope, s);
+  const actual = goal.metric === "close_rate" ? (t.closeRate ?? 0) * 100
+    : goal.metric === "revenue" ? t.revenue
+    : goal.metric === "appointments" ? t.appointments
+    : goal.metric === "won" ? t.won : t.leads;
+  return { ...r, actual, pct: goal.target > 0 ? actual / goal.target : 0 };
+}
+
 /** Leads grouped by month key (setting 5). */
 export function leadsByMonth(leads: RLead[], s: ReportSettings): Map<string, RLead[]> {
   const out = new Map<string, RLead[]>();

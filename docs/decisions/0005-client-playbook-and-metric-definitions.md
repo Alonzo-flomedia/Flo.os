@@ -19,7 +19,8 @@ the charts, it is making every number mean one exact thing.
 
 ## Metric definitions
 
-All of them are calculated in one function (`summarize` in `apps/console/src/lib/playbook.ts`).
+All of them are calculated in `apps/console/src/lib/reporting.ts` (moved there by ADR 0010; ADR 0009
+adds the per-client counting settings).
 No page computes lead numbers any other way.
 
 - **Lead:** a row in the lead ledger. Spam is excluded unless the playbook says spam counts.

@@ -38,7 +38,17 @@ npm run dev                                # http://localhost:3000
 
 ## 3. Staging / production
 - Separate Supabase projects for dev, staging and prod; separate Vercel environments.
-- Apply migrations with `supabase db push` from CI only, never by hand against prod.
+- **Database changes** are run by hand: paste the new file from `db/migrations` into the Supabase SQL
+  editor and run it once, **before** pushing the code that needs it. Each file ends by adding its own
+  name to `app.applied_migrations`. To see what has been run:
+  `select name, applied_at, note from app.applied_migrations order by name;`
+- **Releasing.** `main` deploys to production, and GitHub only accepts commits that passed CI:
+  1. Push the commit to a branch: `git push origin HEAD:release`
+  2. Wait for the three CI checks on that commit to pass.
+  3. Push the same commit to main: `git push origin HEAD:main`
+- **The GitHub rule** (once; Settings → Rules → Rulesets → New branch ruleset): target the default branch,
+  enforcement Active, no bypass. Turn on "Restrict deletions", "Block force pushes" and "Require status checks
+  to pass" with `migrations + tenant isolation`, `console typecheck + tests + build` and `secret scan`.
 - Console env vars: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`. The service-role
   key is never given to the console.
 
@@ -75,3 +85,12 @@ npm run dev                                # http://localhost:3000
 5. Email wording: new people get the **Confirm signup** template, existing users get **Magic Link**.
    Both also serve ordinary sign-ins, so use neutral text in each. Subject: `Sign in to FLO.OS`. Body:
    `<p>You have access to FLO.OS, the Flo Media marketing console.</p><p><a href="{{ .ConfirmationURL }}">Sign in to FLO.OS</a></p><p>If you didn't expect this, ignore this email.</p>`
+
+## Morning problem email
+Sent by `/api/cron/nightly-checks` at 13:00 UTC, only when a sync failed, data is over 36 hours old, a
+database change hasn't been run, or the nightly checks broke.
+1. In the Google Workspace account that will send it: Google Account → Security → App passwords → create one
+   named "FLO.OS alerts".
+2. In Vercel (Production, Sensitive): `ALERT_SMTP_USER` = that address, `ALERT_SMTP_PASSWORD` = the app
+   password. Optional: `ALERT_EMAIL_TO` to send it somewhere else. Then redeploy.
+Without these the check still runs, and problems show on Overview only.

@@ -1,3 +1,4 @@
+import { allRows } from "@/lib/all-rows";
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
 import { AccountCards, PAID_MEDIA } from "@/components/AccountCards";
 import { tokenFor, type ConnRow } from "@/lib/connections";
@@ -80,19 +81,21 @@ async function load(db: DB, clientId: string, p: Provider, adding: boolean) {
 
 async function reports(db: DB, ids: string[], start: string, end: string) {
   if (ids.length === 0) return { rows: [] as Row[], names: new Map<string, string>() };
-  const [g, m, t] = await Promise.all([
-    db.from("google_ads_daily").select("connection_id, campaign_id, campaign_name, campaign_status, channel, currency, cost, impressions, clicks, conversions")
-      .in("connection_id", ids).gte("day", start).lte("day", end).limit(50000),
-    db.from("meta_ads_daily").select("connection_id, campaign_id, campaign_name, objective, currency, spend, impressions, link_clicks, leads")
-      .in("connection_id", ids).gte("day", start).lte("day", end).limit(50000),
-    db.from("google_top_lists").select("connection_id, items").in("connection_id", ids),
-  ]);
   type G = { connection_id: string; campaign_id: string; campaign_name: string; campaign_status: string | null; channel: string | null; currency: string | null; cost: number; impressions: number; clicks: number; conversions: number };
   type M = { connection_id: string; campaign_id: string; campaign_name: string; objective: string | null; currency: string | null; spend: number; impressions: number; link_clicks: number; leads: number };
+  const [g, m, t] = await Promise.all([
+    allRows<G>((from, to) => db.from("google_ads_daily").select("connection_id, campaign_id, campaign_name, campaign_status, channel, currency, cost, impressions, clicks, conversions")
+      .in("connection_id", ids).gte("day", start).lte("day", end)
+      .order("connection_id").order("day").order("campaign_id").range(from, to)),
+    allRows<M>((from, to) => db.from("meta_ads_daily").select("connection_id, campaign_id, campaign_name, objective, currency, spend, impressions, link_clicks, leads")
+      .in("connection_id", ids).gte("day", start).lte("day", end)
+      .order("connection_id").order("day").order("campaign_id").range(from, to)),
+    db.from("google_top_lists").select("connection_id, items").in("connection_id", ids),
+  ]);
   const rows: Row[] = [
-    ...((g.data ?? []) as G[]).map((r) => ({ connection_id: r.connection_id, campaign_id: r.campaign_id, name: r.campaign_name, status: r.campaign_status, type: r.channel,
+    ...g.map((r) => ({ connection_id: r.connection_id, campaign_id: r.campaign_id, name: r.campaign_name, status: r.campaign_status, type: r.channel,
       currency: r.currency, spend: Number(r.cost), impressions: Number(r.impressions), clicks: Number(r.clicks), results: Number(r.conversions) })),
-    ...((m.data ?? []) as M[]).map((r) => ({ connection_id: r.connection_id, campaign_id: r.campaign_id, name: r.campaign_name, status: null, type: r.objective,
+    ...m.map((r) => ({ connection_id: r.connection_id, campaign_id: r.campaign_id, name: r.campaign_name, status: null, type: r.objective,
       currency: r.currency, spend: Number(r.spend), impressions: Number(r.impressions), clicks: Number(r.link_clicks), results: Number(r.leads) })),
   ];
   const names = new Map(((t.data ?? []) as { connection_id: string; items: { key?: string }[] }[])

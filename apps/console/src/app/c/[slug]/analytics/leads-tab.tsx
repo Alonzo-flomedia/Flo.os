@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { CHANNEL_LABEL, GOAL_METRIC_LABEL, type Lead, type LeadChannel } from "@flo-os/contracts";
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
-import { goalProgress, loadSetup, periodRange, summarize, type Summary } from "@/lib/playbook";
+import { allRows } from "@/lib/all-rows";
+import { loadSetup } from "@/lib/playbook";
+import { goalProgress, monthTz, periodRange, summarize, type RLead, type Summary } from "@/lib/reporting";
 import { dayIn, shiftDay } from "@/lib/time";
 import { AddLead } from "./add-lead";
 import { deleteLead, updateLead } from "./actions";
@@ -10,29 +12,32 @@ const usd = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
 const pct = (n: number | null) => (n === null ? "—" : `${Math.round(n * 100)}%`);
 
+type LeadRow = Lead & Pick<RLead, "appointment_set_at">;
+
 /** The Leads tab: every lead and what it turned into (the ledger as it was before the reporting views). */
 export async function LeadsTab({ slug }: { slug: string }) {
   const { client, role } = await getClientContext(slug);
   const { supabase } = await requireUser();
   const tz = client.business_timezone;
-  const setup = await loadSetup(supabase, client.id);
-  const pb = setup.playbook;
+  const setup = await loadSetup(supabase, client);
+  const { playbook: pb, settings } = setup;
+  const countTz = monthTz(settings);
+  const count = (leads: LeadRow[]) => summarize(leads, setup.sources, settings);
 
   // Enough history for the 90-day view and any year goal.
-  const since = new Date(Math.min(Date.now() - 90 * 864e5, periodRange("year", tz).start.getTime())).toISOString();
-  const { data, error } = await supabase.from("leads")
-    .select("id, client_id, received_at, lead_source_id, contact_name, phone, email, service, zip, notes, status, job_value, won_at, appointment_at, external_source")
-    .eq("client_id", client.id).gte("received_at", since).order("received_at", { ascending: false }).limit(2000);
-  if (error) throw new Error(error.message);
-  const all = (data ?? []) as Lead[];
+  const since = new Date(Math.min(Date.now() - 90 * 864e5, periodRange("year", countTz).start.getTime())).toISOString();
+  const all = await allRows<LeadRow>((from, to) => supabase.from("leads")
+    .select("id, client_id, received_at, lead_source_id, contact_name, phone, email, service, zip, notes, status, job_value, won_at, appointment_at, appointment_set_at, external_source")
+    .eq("client_id", client.id).gte("received_at", since)
+    .order("received_at", { ascending: false }).order("id").range(from, to));
   const leads90 = all.filter((l) => Date.parse(l.received_at) >= Date.now() - 90 * 864e5);
-  const s30 = summarize(leads90.filter((l) => Date.parse(l.received_at) >= Date.now() - 30 * 864e5), pb);
-  const s90 = summarize(leads90, pb);
+  const s30 = count(leads90.filter((l) => Date.parse(l.received_at) >= Date.now() - 30 * 864e5));
+  const s90 = count(leads90);
 
-  const group = <K,>(key: (l: Lead) => K) => {
-    const m = new Map<K, Lead[]>();
+  const group = <K,>(key: (l: LeadRow) => K) => {
+    const m = new Map<K, LeadRow[]>();
     for (const l of leads90) m.set(key(l), [...(m.get(key(l)) ?? []), l]);
-    return [...m.entries()].map(([k, v]) => ({ k, s: summarize(v, pb) })).filter((r) => r.s.leads > 0)
+    return [...m.entries()].map(([k, v]) => ({ k, s: count(v) })).filter((r) => r.s.leads > 0)
       .sort((a, b) => b.s.leads - a.s.leads);
   };
   const bySource = group((l) => l.lead_source_id);
@@ -63,7 +68,7 @@ export async function LeadsTab({ slug }: { slug: string }) {
   return (
     <>
       <div className="wh">
-        <p className="fine">Every lead and what it turned into. {pb.spam_counts ? "Spam is counted as a lead." : "Spam is left out of totals."}</p>
+        <p className="fine">Every lead and what it turned into. {pb.spam_counts ? "Spam is counted as a lead." : "Spam is left out of totals."}{setup.sources.some((s) => !s.counted) ? " Sources switched off in Reporting setup are listed but not counted." : ""}</p>
         <Link href={`/c/${slug}/playbook`} className="fine">How this client counts →</Link>
       </div>
 
@@ -71,7 +76,7 @@ export async function LeadsTab({ slug }: { slug: string }) {
         <section className="card">
           <h3>Goals</h3>
           <table><tbody>{setup.goals.map((g) => {
-            const p = goalProgress(g, all, setup, tz);
+            const p = goalProgress(g, all, setup.sources, settings);
             const scope = g.lead_source_id ? setup.sourceById.get(g.lead_source_id)?.name
               : g.channel ? CHANNEL_LABEL[g.channel] : "All sources";
             const fmt = (n: number) => g.metric === "revenue" ? usd(n) : g.metric === "close_rate" ? `${Math.round(n)}%` : String(Math.round(n));
@@ -87,7 +92,7 @@ export async function LeadsTab({ slug }: { slug: string }) {
               </tr>
             );
           })}</tbody></table>
-          <p className="fine">Counted by the date each lead came in ({tz.replace("_", " ")}). The line marks how far through the period we are.</p>
+          <p className="fine">Counted by the date each lead came in ({countTz.replace("_", " ")}). The line marks how far through the period we are.</p>
         </section>
       )}
 

@@ -1,0 +1,35 @@
+{
+  "about": "SYNTHETIC. The counting rules, as cases. The console (apps/console/test/lead-counting.test.ts) and the database (tests/db/test_trust_fixes.py) must both give these answers (ADR 0010).",
+  "tz": "America/Los_Angeles",
+  "month": "2026-11", "from": "2026-11-01", "to": "2026-11-30",
+  "sources": [
+    { "key": "ads", "name": "Test ads", "channel": "paid_search", "counted": true },
+    { "key": "ref", "name": "Test referral", "channel": "referral", "counted": true },
+    { "key": "off", "name": "Test not counted", "channel": "other", "counted": false }
+  ],
+  "leads": [
+    { "source": "ads", "received_at": "2026-11-03T18:00:00Z", "status": "new" },
+    { "source": "ads", "received_at": "2026-11-10T18:00:00Z", "status": "won", "job_value": 20000 },
+    { "source": "ads", "received_at": "2026-11-12T18:00:00Z", "status": "lost", "appointment_set_at": "2026-11-13T18:00:00Z" },
+    { "source": "ref", "received_at": "2026-11-15T18:00:00Z", "status": "won", "job_value": 5000.5, "appointment_at": "2026-11-16T18:00:00Z" },
+    { "source": "ref", "received_at": "2026-11-20T18:00:00Z", "status": "quoted" },
+    { "source": "ref", "received_at": "2026-11-21T18:00:00Z", "status": "spam" },
+    { "source": "off", "received_at": "2026-11-22T18:00:00Z", "status": "won", "job_value": 99999 },
+    { "source": "ads", "received_at": "2026-11-01T03:00:00Z", "status": "new" },
+    { "source": "ads", "received_at": "2026-12-01T03:00:00Z", "status": "booked" }
+  ],
+  "cases": [
+    { "name": "defaults: spam and uncounted sources left out, months in the client's time zone", "playbook": {},
+      "expect": { "leads": 6, "appointments": 5, "won": 2, "revenue": 25000.5, "close_rate": 33.3 } },
+    { "name": "months on UTC move the late-evening leads", "playbook": { "month_boundary": "utc" },
+      "expect": { "leads": 6, "appointments": 4, "won": 2, "revenue": 25000.5, "close_rate": 33.3 } },
+    { "name": "only a recorded appointment counts", "playbook": { "appointment_rule": "field_only", "close_rate_basis": "appointments" },
+      "expect": { "leads": 6, "appointments": 2, "won": 2, "revenue": 25000.5, "close_rate": 100 } },
+    { "name": "spam counts", "playbook": { "spam_counts": true },
+      "expect": { "leads": 7, "appointments": 5, "won": 2, "revenue": 25000.5, "close_rate": 28.6 } },
+    { "name": "nothing before the reporting start", "playbook": { "reporting_starts_on": "2026-11-12" },
+      "expect": { "leads": 4, "appointments": 4, "won": 1, "revenue": 5000.5, "close_rate": 25 } },
+    { "name": "one channel", "playbook": {}, "channel": "referral",
+      "expect": { "leads": 2, "appointments": 2, "won": 1, "revenue": 5000.5, "close_rate": 50 } }
+  ]
+}
