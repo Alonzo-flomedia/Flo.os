@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
-import { PROBLEM_PAGE, problemText, trendText, type ClientAlerts } from "@/lib/health";
+import { allClearText, PROBLEM_PAGE, problemText, trendText, type ClientAlerts } from "@/lib/health";
 import { whenIn } from "@/lib/time";
 import { addNote, setNoteDone } from "./notes/actions";
 
@@ -24,12 +24,18 @@ export default async function Overview({ params, searchParams }: {
 
   let notes: Note[] = [];
   let alerts: ClientAlerts | null = null;
+  let connected = 0;
   if (staff) {
     const { supabase } = await requireUser();
-    const [{ data }, { data: a }] = await Promise.all([supabase.from("client_notes").select("id, title, details, status, created_at, done_at")
+    const [{ data }, { data: a }, { count }] = await Promise.all([supabase.from("client_notes").select("id, title, details, status, created_at, done_at")
       .eq("client_id", client.id).order("created_at", { ascending: false }).limit(100),
-      supabase.rpc("client_alerts", { p_client: client.id })]);
-    alerts = (a as ClientAlerts | null) ?? null;
+      supabase.rpc("client_alerts", { p_client: client.id }),
+      // The same accounts the database checks look at (app.connection_problems).
+      supabase.from("connections").select("id", { count: "exact", head: true }).eq("client_id", client.id)
+        .in("status", ["active", "error"]).neq("external_account_id", "unselected").in("provider", Object.keys(PROBLEM_PAGE))]);
+    // A failed count means we can't say whether anything is connected, so it isn't an all-clear.
+    alerts = count === null ? null : (a as ClientAlerts | null) ?? null;
+    connected = count ?? 0;
     notes = (data ?? []) as Note[];
   }
   const open = notes.filter((n) => n.status === "open");
@@ -41,7 +47,7 @@ export default async function Overview({ params, searchParams }: {
       <h1>{client.name}</h1>
       <p className="sub">Overview</p>
 
-      {staff && <Attention alerts={alerts} slug={slug} tz={tz} />}
+      {staff && <Attention alerts={alerts} connected={connected} slug={slug} tz={tz} />}
 
       {staff && (
         <section className="card" id="notes">
@@ -95,7 +101,7 @@ export default async function Overview({ params, searchParams }: {
 }
 
 /** What's wrong or unusual right now. Worked out live, so it clears itself once it's fixed. */
-function Attention({ alerts, slug, tz }: { alerts: ClientAlerts | null; slug: string; tz: string }) {
+function Attention({ alerts, connected, slug, tz }: { alerts: ClientAlerts | null; connected: number; slug: string; tz: string }) {
   const items: { text: string; href: string; link: string; bad?: boolean }[] = [];
   if (alerts) {
     for (const p of alerts.problems) items.push({ text: problemText(p, tz), href: `/c/${slug}/${PROBLEM_PAGE[p.provider] ?? "integrations"}`, link: "Check the connection", bad: true });
@@ -106,7 +112,7 @@ function Attention({ alerts, slug, tz }: { alerts: ClientAlerts | null; slug: st
     <section className="card">
       <h3>Needs attention{items.length ? ` (${items.length})` : ""}</h3>
       {!alerts ? <p className="empty">These checks couldn't run just now, so this isn't an all-clear. Try reloading the page.</p>
-        : items.length === 0 ? <p className="empty">Every connected account is syncing.{alerts.leads || alerts.clicks ? ` No big swings in ${[alerts.leads && "leads", alerts.clicks && "search clicks"].filter(Boolean).join(" or ")} this past week.` : ""}</p>
+        : items.length === 0 ? <p className="empty">{allClearText(connected, alerts)}{connected === 0 && <> <Link href={`/c/${slug}/integrations`}>Connect one →</Link></>}</p>
         : items.map((i) => (
           <p key={i.text} style={{ margin: "8px 0" }}>
             <span className={i.bad ? "err" : "warn-text"}>{i.text}</span> <Link href={i.href} className="fine">{i.link} →</Link>

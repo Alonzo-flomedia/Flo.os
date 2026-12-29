@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { allRows } from "../src/lib/all-rows.ts";
-import { healthEmail, problemText, trendText } from "../src/lib/health.ts";
-import { goalProgress, monthOf, periodReport, reportSettings, summarize, type RLead } from "../src/lib/reporting.ts";
+import { allClearText, healthEmail, problemText, trendText } from "../src/lib/health.ts";
+import { closeUnknown, formatClose, goalProgress, monthOf, periodReport, reportSettings, summarize, type RLead } from "../src/lib/reporting.ts";
 import { LATEST_MIGRATION } from "../src/lib/schema-version.ts";
 
 const root = new URL("../../../", import.meta.url);
@@ -47,6 +47,27 @@ test("the morning email only exists when something is wrong", () => {
   assert.match(mail.text, /Demo Roofing, JobTread: the last sync failed\. Last good sync: Dec 27, 3:00 AM PST\.\n  Reason: bad key\n  https:\/\/example\.test\/c\/demo\/integrations/);
   assert.match(mail.text, /x_y\.sql/);
   assert.match(mail.text, /timeout/);
+});
+
+test("more wins than appointments shows a dash, never 200% or 0%", () => {
+  assert.equal(formatClose(2, 1), "—");
+  assert.equal(formatClose(1, 0), "—");
+  assert.equal(formatClose(1, 1), "100.0%");
+  assert.equal(formatClose(0, 4), "0.0%");
+  assert.equal(closeUnknown(0, 0), false);
+  const s = reportSettings({ appointment_rule: "field_only", close_rate_basis: "appointments" }, "UTC");
+  const src = [{ id: "a", name: "A", counted: true, sort_order: 0 }];
+  const won = (id: string, set: string | null) => ({ id, received_at: "2026-11-05T12:00:00Z", lead_source_id: "a", status: "won", job_value: 100, appointment_set_at: set });
+  const goal = { metric: "close_rate", period: "month" as const, target: 30 };
+  const now = new Date("2026-11-20T20:00:00Z");
+  const two = goalProgress(goal, [won("1", "2026-11-06T12:00:00Z"), won("2", null)], src, s, now);
+  assert.deepEqual([two.unknown, two.pct], [true, 0]);
+  assert.equal(goalProgress(goal, [won("1", "2026-11-06T12:00:00Z")], src, s, now).unknown, false);
+});
+
+test("a client with nothing connected isn't told its accounts are syncing", () => {
+  assert.equal(allClearText(0, { leads: null, clicks: null }), "No data accounts are connected yet.");
+  assert.equal(allClearText(2, { leads: null, clicks: null }), "Every connected account is syncing.");
 });
 
 test("problem and trend wording", () => {

@@ -34,6 +34,13 @@ export function trendText(what: string, t: Trend): string {
   return `${what} ${t.change_pct > 0 ? "up" : "down"} ${Math.abs(t.change_pct)}%: ${n(t.last7)} from ${day(t.from_day)} to ${day(t.to_day)}, against about ${n(t.base)} a week in the 4 weeks before.`;
 }
 
+/** Overview wording when nothing is wrong. `connected` is how many accounts the checks cover. */
+export function allClearText(connected: number, a: Pick<ClientAlerts, "leads" | "clicks">): string {
+  const calm = [a.leads && "leads", a.clicks && "search clicks"].filter(Boolean).join(" or ");
+  return (connected > 0 ? "Every connected account is syncing." : "No data accounts are connected yet.")
+    + (calm ? ` No big swings in ${calm} this past week.` : "");
+}
+
 /** The morning email, or null when everything is fine. `jobError` is a nightly step that broke. */
 export function healthEmail(h: Health, opt: { tz: string; url: string; jobError?: string | null }): { subject: string; text: string } | null {
   const lines = h.problems.map((p) =>

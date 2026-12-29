@@ -91,6 +91,12 @@ export function formatMoney(n: number): string {
   return `${n < 0 ? "-" : ""}$${Math.abs(n).toFixed(2)}`;
 }
 export const formatPct = (f: number) => (isFinite(f) ? `${(f * 100).toFixed(1)}%` : "0%");
+/**
+ * More wins than appointments means some won jobs have no appointment date in the CRM. Any close
+ * rate would be wrong (200%, or 0% with no appointments at all), so screens show a dash instead.
+ */
+export const closeUnknown = (won: number, base: number) => won > base;
+export const formatClose = (won: number, base: number) => (closeUnknown(won, base) ? "—" : formatPct(ratio(won, base)));
 export const formatInt = (n: number) => Math.round(n).toLocaleString("en-US");
 
 // ---------------------------------------------------------------------------------------------
@@ -269,7 +275,9 @@ export function goalProgress(
     : goal.metric === "revenue" ? t.revenue
     : goal.metric === "appointments" ? t.appointments
     : goal.metric === "won" ? t.won : t.leads;
-  return { ...r, actual, pct: goal.target > 0 ? actual / goal.target : 0 };
+  const base = s.close_rate_basis === "appointments" ? t.appointments : t.leads;
+  const unknown = goal.metric === "close_rate" && closeUnknown(t.won, base);
+  return { ...r, actual, unknown, pct: goal.target > 0 && !unknown ? actual / goal.target : 0 };
 }
 
 /** Leads grouped by month key (setting 5). */

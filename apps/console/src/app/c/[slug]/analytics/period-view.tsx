@@ -3,7 +3,7 @@ import type { Client, EffectiveRole } from "@flo-os/contracts";
 import { canOperate } from "@/lib/access";
 import type { ReportData } from "@/lib/report-data";
 import {
-  formatInt, formatMoney, formatPct, monthName, monthOf, periodLabel, periodMonths, periodReport, rankSources,
+  closeUnknown, formatClose, formatInt, formatMoney, formatPct, monthName, monthOf, periodLabel, periodMonths, periodReport, rankSources,
   salesReport, sourceColors, trend, yearOverYear, type CplMode, type Period, type ViewType, type WonJob,
 } from "@/lib/reporting";
 import { syncCrmNow } from "../integrations/actions";
@@ -14,6 +14,7 @@ import { saveMonth, setPreference } from "./report-actions";
 const VIEW_LABEL: Record<ViewType, string> = { monthly: "Monthly", quarterly: "Quarterly", bi_yearly: "Bi-Yearly", yearly: "Yearly" };
 const dash = (v: number, ok: boolean, f: (n: number) => string) => (ok ? f(v) : "—");
 const num = (v: number, ok: boolean) => (ok && Number.isFinite(v) ? v : null);
+const NO_DATES = "— under Close %: more jobs won than appointments, because some won jobs have no appointment date in the CRM.";
 
 export function pickPeriod(view: ViewType, sp: Record<string, string | undefined>, latest: string): Period {
   const year = Number(sp.y) || Number(latest.slice(0, 4));
@@ -70,7 +71,7 @@ export function PeriodView({ slug, client, role, data, view, sp }: {
       { label: "Total leads", value: formatInt(k.leads) },
       { label: "Appointments", value: formatInt(k.appointments) },
       { label: "Set rate", value: formatPct(k.setRate) },
-      { label: "Close rate", value: formatPct(k.closeRate), hint: s.close_rate_basis === "appointments" ? "won ÷ appointments" : "won ÷ leads" },
+      { label: "Close rate", value: formatClose(k.won, closeBase(k)), hint: closeUnknown(k.won, closeBase(k)) ? "missing appointment dates" : s.close_rate_basis === "appointments" ? "won ÷ appointments" : "won ÷ leads" },
       ...(showSpend ? [
         { label: mode === "ad_only" ? "Ad spend" : "Total spend", value: formatMoney(k.spend), hint: r.estimated ? "includes estimates" : undefined },
         { label: mode === "ad_only" ? "Ad CPL" : "Blended CPL", value: formatMoney(k.cpl) },
@@ -96,7 +97,7 @@ export function PeriodView({ slug, client, role, data, view, sp }: {
           [dash(x.spend / x.leads, x.leads > 0, formatMoney), num(x.spend / x.leads, x.leads > 0)],
           [dash(x.spend / x.appointments, x.appointments > 0, formatMoney), num(x.spend / x.appointments, x.appointments > 0)],
         ] as [React.ReactNode, number | null][] : []),
-        [x.won, x.won], [dash(x.won / cb, cb > 0, formatPct), num(x.won / cb, cb > 0)], [formatMoney(x.sold), x.sold],
+        [x.won, x.won], [x.won || cb ? formatClose(x.won, cb) : "—", num(x.won / cb, cb > 0 && !closeUnknown(x.won, cb))], [formatMoney(x.sold), x.sold],
       ];
       return { key: x.source.id, cells: cells.map((c) => c[0]), values: cells.map((c) => c[1]) };
     });
@@ -109,11 +110,12 @@ export function PeriodView({ slug, client, role, data, view, sp }: {
           )}
           <tr className="total">
             <td>Total</td>{showSpend && <td>{formatMoney(k.spend)}</td>}<td>{k.leads}</td><td>{k.appointments}</td><td>{formatPct(k.setRate)}</td>
-            {showSpend && <><td>{formatMoney(k.cpl)}</td><td>{formatMoney(k.cpa)}</td></>}<td>{k.won}</td><td>{formatPct(k.closeRate)}</td><td>{formatMoney(k.sold)}</td>
+            {showSpend && <><td>{formatMoney(k.cpl)}</td><td>{formatMoney(k.cpa)}</td></>}<td>{k.won}</td><td>{formatClose(k.won, closeBase(k))}</td><td>{formatMoney(k.sold)}</td>
           </tr>
         </>} />
         {showSpend && <p className="fine">Spend comes from the spend lines{data.actuals.size ? " (linked ad accounts use their real cost)" : ""}. A source with no line that month uses its stored figure.{r.estimated ? " Some months use a line's typed amount because ad history doesn't reach them yet." : ""} Click a column to sort.</p>}
         {!showSpend && <p className="fine">Click a column to sort.</p>}
+        {r.rows.some((x) => closeUnknown(x.won, closeBase(x))) && <p className="fine">{NO_DATES}</p>}
       </section>
     );
 
@@ -149,16 +151,17 @@ export function PeriodView({ slug, client, role, data, view, sp }: {
               [x.name === "Unassigned" ? <><b className="warn-text">Unassigned</b> <span className="fine">no sales rep in the CRM</span></> : x.name, x.name],
               [x.appointments, x.appointments],
               [x.won > 0 ? <WonJobs label={x.won} title={`Jobs won · ${x.name} · ${label}`} rows={theirs.map(wonRow)} total={wonTotal(theirs)} /> : 0, x.won],
-              [dash(x.closeRate, x.appointments > 0, formatPct), num(x.closeRate, x.appointments > 0)],
+              [x.won || x.appointments ? formatClose(x.won, x.appointments) : "—", num(x.closeRate, x.appointments > 0 && !closeUnknown(x.won, x.appointments))],
               [formatMoney(x.sold), x.sold], [dash(x.avgJob, x.won > 0, formatMoney), num(x.avgJob, x.won > 0)],
             ];
             return { key: x.name, cells: cells.map((c) => c[0]), values: cells.map((c) => c[1]) };
           })}
           foot={<tr className="total"><td>Total</td><td>{sales.totals.appointments}</td>
             <td><WonJobs label={sales.totals.won} title={`Jobs won · ${label}`} rows={r.won.map(wonRow)} total={wonTotal(r.won)} /></td>
-            <td>{dash(sales.totals.won / sales.totals.appointments, sales.totals.appointments > 0, formatPct)}</td>
+            <td>{sales.totals.won || sales.totals.appointments ? formatClose(sales.totals.won, sales.totals.appointments) : "—"}</td>
             <td>{formatMoney(sales.totals.sold)}</td><td>{dash(sales.totals.sold / sales.totals.won, sales.totals.won > 0, formatMoney)}</td></tr>} />
         <p className="fine">Click a column to sort.</p>
+        {sales.rows.some((x) => closeUnknown(x.won, x.appointments)) && <p className="fine">{NO_DATES}</p>}
       </section>
     );
 

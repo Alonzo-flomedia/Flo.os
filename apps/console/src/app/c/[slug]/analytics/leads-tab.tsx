@@ -3,7 +3,7 @@ import { CHANNEL_LABEL, GOAL_METRIC_LABEL, type Lead, type LeadChannel } from "@
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
 import { allRows } from "@/lib/all-rows";
 import { loadSetup } from "@/lib/playbook";
-import { goalProgress, monthTz, periodRange, summarize, type RLead, type Summary } from "@/lib/reporting";
+import { closeUnknown, goalProgress, monthTz, periodRange, summarize, type RLead, type Summary } from "@/lib/reporting";
 import { dayIn, shiftDay } from "@/lib/time";
 import { AddLead } from "./add-lead";
 import { deleteLead, updateLead } from "./actions";
@@ -61,8 +61,9 @@ export async function LeadsTab({ slug }: { slug: string }) {
   const share = (n: number, d: number) => (d ? `${Math.round((100 * n) / d)}%` : "—");
   const closeNote = pb.close_rate_basis === "appointments" ? `won ÷ ${apptWord.toLowerCase()}` : "won ÷ leads";
 
+  const noDates = (s: Summary) => closeUnknown(s.won, settings.close_rate_basis === "appointments" ? s.appointments : s.leads);
   const row = (s: Summary) => (
-    <><td>{s.leads}</td><td>{s.appointments}</td><td>{s.won}</td><td>{pct(s.closeRate)}</td><td>{usd(s.revenue)}</td></>
+    <><td>{s.leads}</td><td>{s.appointments}</td><td>{s.won}</td><td>{noDates(s) ? <>—<div className="fine">missing appointment dates</div></> : pct(s.closeRate)}</td><td>{usd(s.revenue)}</td></>
   );
 
   return (
@@ -80,15 +81,15 @@ export async function LeadsTab({ slug }: { slug: string }) {
             const scope = g.lead_source_id ? setup.sourceById.get(g.lead_source_id)?.name
               : g.channel ? CHANNEL_LABEL[g.channel] : "All sources";
             const fmt = (n: number) => g.metric === "revenue" ? usd(n) : g.metric === "close_rate" ? `${Math.round(n)}%` : String(Math.round(n));
-            const ahead = g.metric === "close_rate" ? p.actual >= g.target : p.pct >= p.elapsed;
+            const ahead = g.metric === "close_rate" ? !p.unknown && p.actual >= g.target : p.pct >= p.elapsed;
             return (
               <tr key={g.id}>
                 <td>{GOAL_METRIC_LABEL[g.metric]} · {p.label}<div className="fine">{scope}{g.note ? ` · ${g.note}` : ""}</div></td>
                 <td style={{ width: "40%" }}>
                   <div className="bar"><span style={{ width: `${Math.min(100, p.pct * 100)}%` }} className={ahead ? "ok" : "behind"} /><i style={{ left: `${p.elapsed * 100}%` }} /></div>
                 </td>
-                <td style={{ textAlign: "right" }}>{fmt(p.actual)} of {fmt(g.target)}
-                  <div className="fine">{g.metric === "close_rate" ? (ahead ? "At target" : "Below target") : ahead ? "On pace" : "Behind pace"}</div></td>
+                <td style={{ textAlign: "right" }}>{p.unknown ? "—" : fmt(p.actual)} of {fmt(g.target)}
+                  <div className="fine">{p.unknown ? "Missing appointment dates" : g.metric === "close_rate" ? (ahead ? "At target" : "Below target") : ahead ? "On pace" : "Behind pace"}</div></td>
               </tr>
             );
           })}</tbody></table>
@@ -106,7 +107,7 @@ export async function LeadsTab({ slug }: { slug: string }) {
               <div><span>{setup.label("won")}</span><strong>{x.won}</strong></div>
               <div><span>Won revenue</span><strong>{usd(x.revenue)}</strong></div>
             </div>
-            <p className="fine">{x.leads ? `Close rate ${pct(x.closeRate)} (${closeNote}) · set rate ${pct(x.setRate)}` : "No leads logged yet."}</p>
+            <p className="fine">{x.leads ? `Close rate ${noDates(x) ? "— (missing appointment dates)" : `${pct(x.closeRate)} (${closeNote})`} · set rate ${pct(x.setRate)}` : "No leads logged yet."}</p>
           </section>
         ))}
       </div>
