@@ -1,51 +1,20 @@
 "use client";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { answerWhy } from "./actions";
+import { useDictation } from "./useDictation";
 
 type Item = { id: string; title: string; client: string };
 
-// Minimal typing for the browser speech API (Chrome/Edge/Safari).
-type Recognizer = {
-  lang: string; continuous: boolean; interimResults: boolean;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
-  onend: (() => void) | null; onerror: (() => void) | null;
-  start(): void; stop(): void;
-};
-
 export function WhyPopup({ item, more }: { item: Item; more: number }) {
   const [text, setText] = useState("");
-  const [listening, setListening] = useState(false);
-  const [canSpeak, setCanSpeak] = useState(false);
   const [pending, start] = useTransition();
-  const rec = useRef<Recognizer | null>(null);
-  const base = useRef("");
+  const { listening, canSpeak, toggle, stop } = useDictation(text, setText);
 
-  useEffect(() => {
-    const w = window as unknown as { SpeechRecognition?: new () => Recognizer; webkitSpeechRecognition?: new () => Recognizer };
-    setCanSpeak(Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition));
-    setText("");
-    return () => rec.current?.stop();
-  }, [item.id]);
+  // Next question: stop listening and start with an empty box.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setText(""); return stop; }, [item.id]);
 
-  function toggleMic() {
-    if (listening) { rec.current?.stop(); return; }
-    const w = window as unknown as { SpeechRecognition?: new () => Recognizer; webkitSpeechRecognition?: new () => Recognizer };
-    const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-    if (!Ctor) return;
-    const r = new Ctor();
-    r.lang = "en-US"; r.continuous = true; r.interimResults = true;
-    base.current = text ? text.trimEnd() + " " : "";
-    r.onresult = (e) => {
-      let said = "";
-      for (let i = 0; i < e.results.length; i++) said += e.results[i][0].transcript;
-      setText(base.current + said);
-    };
-    r.onend = () => setListening(false);
-    r.onerror = () => setListening(false);
-    rec.current = r; r.start(); setListening(true);
-  }
-
-  const send = (why: string) => { rec.current?.stop(); start(() => answerWhy(item.id, why)); };
+  const send = (why: string) => { stop(); start(() => answerWhy(item.id, why)); };
 
   return (
     <div className="why-pop" role="dialog" aria-label="Why did you make this change?">
@@ -62,7 +31,7 @@ export function WhyPopup({ item, more }: { item: Item; more: number }) {
       />
       <div className="row" style={{ gap: 6, justifyContent: "space-between" }}>
         {canSpeak
-          ? <button type="button" className={listening ? "mic on" : "mic"} onClick={toggleMic} aria-pressed={listening}>
+          ? <button type="button" className={listening ? "mic on" : "mic"} onClick={toggle} aria-pressed={listening}>
               {listening ? "■ Stop" : "🎤 Speak"}
             </button>
           : <span />}

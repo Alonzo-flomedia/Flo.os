@@ -126,8 +126,9 @@ begin
 
   v_id := app.find_alert_card(p_client, r->>'prefix', r->>'dir');
   if v_id is null then
-    insert into public.flo_memory (client_id, kind, title, origin, dedupe_key, details, channel, needs_call, evidence)
-    values (p_client, 'observation', r->>'title', 'auto_observation',
+    insert into public.flo_memory (client_id, kind, title, happened_on, origin, dedupe_key, details, channel, needs_call, evidence)
+    values (p_client, 'observation', r->>'title',
+            (now() at time zone (select c.business_timezone from public.clients c where c.id = p_client))::date, 'auto_observation',
             (r->>'prefix') || to_char(now(), 'IYYY-"W"IW') || ':' || (r->>'dir'),
             r->>'details', (r->>'channel')::public.lead_channel, true, r->'evidence')
     on conflict (client_id, dedupe_key) where dedupe_key is not null do nothing

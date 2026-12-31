@@ -153,3 +153,17 @@ th[aria-sort] button.sort .arrow { opacity: 1; }
 .wk-tip .i i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
 @media print { th button.sort .arrow { display: none; } .report-grid { display: block; } }
 .kpis.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Decision cards (ADR 0011) */
+summary { cursor:pointer; }
+.decision { border-top:1px solid var(--line); padding:12px 0; }
+.decision dl.facts { grid-template-columns:130px 1fr; margin:6px 0; }
+.decision dd { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.decision ul { margin:4px 0 0; padding-left:18px; white-space:normal; }
+.decision-more { display:inline-block; margin-right:16px; vertical-align:top; }
+.decision-more[open] { display:block; margin:6px 0; }
+.decide { display:grid; gap:8px; margin:6px 0 10px; max-width:640px; }
+.decide-more { display:grid; gap:8px; max-width:640px; }
+.voice { display:grid; gap:6px; justify-items:start; }
+.voice textarea { width:100%; resize:vertical; }
+@media (max-width: 640px) { .decision dl.facts { grid-template-columns:1fr; gap:0 0; } .decision dt { margin-top:6px; } }

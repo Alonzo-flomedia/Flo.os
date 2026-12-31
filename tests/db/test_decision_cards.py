@@ -58,6 +58,7 @@ def test_the_button_works_before_the_nightly_job(conn):
     assert shown(conn) == {}
     call(conn, open_card(conn), "act")
     assert shown(conn)["leads"]["call"] == "act"
+    assert rows(conn, "select happened_on = (now() at time zone 'America/Los_Angeles')::date from public.flo_memory") == [(True,)]
 
 
 def test_the_proof_is_frozen_once_a_call_is_made(conn):

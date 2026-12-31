@@ -1,10 +1,12 @@
+import type { SeoWork } from "./cards";
+
 // Wording for data problems and trends, shared by the Overview page and the morning email. Pure functions.
 export type Problem = {
   client_name?: string; slug?: string; provider: string; kind: "failed" | "stale";
   last_synced_at: string | null; error: string | null;
 };
 export type Trend = { last7: number; base: number; change_pct: number; from_day: string; to_day: string; notable: boolean };
-export type ClientAlerts = { problems: Problem[]; leads_stale: boolean; leads: Trend | null; clicks: Trend | null };
+export type ClientAlerts = { problems: Problem[]; leads_stale: boolean; leads: Trend | null; clicks: Trend | null; seo_work?: SeoWork | null };
 export type Health = { problems: Problem[]; missing_migration: string | null };
 
 const LABEL: Record<string, string> = {

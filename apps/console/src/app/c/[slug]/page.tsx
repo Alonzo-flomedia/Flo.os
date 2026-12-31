@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
+import { DecideForm } from "@/components/DecideForm";
+import { callText, seoWorkText, stageOf, type Call, type CardState } from "@/lib/cards";
 import { allClearText, PROBLEM_PAGE, problemText, trendText, type ClientAlerts } from "@/lib/health";
-import { whenIn } from "@/lib/time";
+import { dayIn, whenIn } from "@/lib/time";
 import { addNote, setNoteDone } from "./notes/actions";
 
 const money = (n: number | null) =>
@@ -12,6 +14,8 @@ const NOTE_MSG: Record<string, string> = {
   empty: "Give the note a title.", denied: "Only Flo Media staff can change notes.", failed: "That didn't work. Try again.",
 };
 
+type AlertCard = { id: string; call: Call | null; call_why: string | null; review_on: string | null };
+type Cards = Partial<Record<"leads" | "clicks", AlertCard>>;
 type Note = { id: number; title: string; details: string; status: string; created_at: string; done_at: string | null };
 
 export default async function Overview({ params, searchParams }: {
@@ -25,6 +29,9 @@ export default async function Overview({ params, searchParams }: {
   let notes: Note[] = [];
   let alerts: ClientAlerts | null = null;
   let connected = 0;
+  let cards: Cards | null = null;   // null: not an admin, or couldn't be read
+  let waiting = { decide: 0, check: 0 };
+  const today = dayIn();
   if (staff) {
     const { supabase } = await requireUser();
     const [{ data }, { data: a }, { count }] = await Promise.all([supabase.from("client_notes").select("id, title, details, status, created_at, done_at")
@@ -37,6 +44,20 @@ export default async function Overview({ params, searchParams }: {
     alerts = count === null ? null : (a as ClientAlerts | null) ?? null;
     connected = count ?? 0;
     notes = (data ?? []) as Note[];
+    if (role === "flo_admin") {
+      const [c, open] = await Promise.all([
+        supabase.rpc("alert_cards", { p_client: client.id }),
+        supabase.from("flo_memory").select("id, needs_call, call, verdict, review_on").eq("client_id", client.id)
+          .eq("verdict", "pending").or("needs_call.eq.true,call.in.(act,watch),review_on.not.is.null").limit(500),
+      ]);
+      cards = c.error ? null : (c.data as Cards);
+      // Cards with their buttons already on this page aren't counted twice.
+      const here = new Set(Object.values(cards ?? {}).map((x) => x.id));
+      for (const o of (open.data ?? []) as (CardState & { id: string })[]) {
+        const s = stageOf(o, today);
+        if (s === "check" || (s === "decide" && !here.has(o.id))) waiting[s]++;
+      }
+    }
   }
   const open = notes.filter((n) => n.status === "open");
   const done = notes.filter((n) => n.status === "done").slice(0, 10);
@@ -47,7 +68,7 @@ export default async function Overview({ params, searchParams }: {
       <h1>{client.name}</h1>
       <p className="sub">Overview</p>
 
-      {staff && <Attention alerts={alerts} connected={connected} slug={slug} tz={tz} />}
+      {staff && <Attention alerts={alerts} connected={connected} slug={slug} tz={tz} client={client.id} cards={cards} waiting={waiting} today={today} />}
 
       {staff && (
         <section className="card" id="notes">
@@ -101,23 +122,40 @@ export default async function Overview({ params, searchParams }: {
 }
 
 /** What's wrong or unusual right now. Worked out live, so it clears itself once it's fixed. */
-function Attention({ alerts, connected, slug, tz }: { alerts: ClientAlerts | null; connected: number; slug: string; tz: string }) {
-  const items: { text: string; href: string; link: string; bad?: boolean }[] = [];
+function Attention({ alerts, connected, slug, tz, client, cards, waiting, today }: {
+  alerts: ClientAlerts | null; connected: number; slug: string; tz: string;
+  client: string; cards: Cards | null; waiting: { decide: number; check: number }; today: string;
+}) {
+  const items: { text: string; href: string; link: string; bad?: boolean; alert?: "leads" | "clicks" }[] = [];
   if (alerts) {
     for (const p of alerts.problems) items.push({ text: problemText(p, tz), href: `/c/${slug}/${PROBLEM_PAGE[p.provider] ?? "integrations"}`, link: "Check the connection", bad: true });
-    if (alerts.leads?.notable) items.push({ text: trendText("Leads", alerts.leads), href: `/c/${slug}/analytics?tab=weekly`, link: "Open the weekly view" });
-    if (alerts.clicks?.notable) items.push({ text: trendText("Google search clicks", alerts.clicks), href: `/c/${slug}/seo`, link: "Open SEO" });
+    if (alerts.leads?.notable) items.push({ text: trendText("Leads", alerts.leads), href: `/c/${slug}/analytics?tab=weekly`, link: "Open the weekly view", alert: "leads" });
+    if (alerts.clicks?.notable) items.push({ text: trendText("Google search clicks", alerts.clicks), href: `/c/${slug}/seo`, link: "Open SEO", alert: "clicks" });
+    if (alerts.seo_work?.idle) items.push({ text: seoWorkText(alerts.seo_work), href: `/c/${slug}/website`, link: "Open Website" });
   }
   return (
     <section className="card">
       <h3>Needs attention{items.length ? ` (${items.length})` : ""}</h3>
       {!alerts ? <p className="empty">These checks couldn't run just now, so this isn't an all-clear. Try reloading the page.</p>
         : items.length === 0 ? <p className="empty">{allClearText(connected, alerts)}{connected === 0 && <> <Link href={`/c/${slug}/integrations`}>Connect one →</Link></>}</p>
-        : items.map((i) => (
-          <p key={i.text} style={{ margin: "8px 0" }}>
-            <span className={i.bad ? "err" : "warn-text"}>{i.text}</span> <Link href={i.href} className="fine">{i.link} →</Link>
-          </p>
-        ))}
+        : items.map((i) => {
+          const card = i.alert && cards?.[i.alert];
+          return (
+            <div key={i.text} style={{ margin: "8px 0" }}>
+              <span className={i.bad ? "err" : card && card.call === "ignore" ? "fine" : "warn-text"}>{i.text}</span> <Link href={i.href} className="fine">{i.link} →</Link>
+              {i.alert && cards && (card?.call
+                ? <div className="fine">{callText({ call: card.call, review_on: card.review_on })}{card.call_why ? ` "${card.call_why}"` : ""} <Link href={`/memory?client=${client}`}>Open the card →</Link></div>
+                : <DecideForm target={{ client, alert: i.alert }} today={today} />)}
+            </div>
+          );
+        })}
+      {(waiting.decide > 0 || waiting.check > 0) && (
+        <p className="fine">
+          {[waiting.decide > 0 && `${waiting.decide} ${waiting.decide === 1 ? "card needs" : "cards need"} your call`,
+            waiting.check > 0 && `${waiting.check} ${waiting.check === 1 ? "result is" : "results are"} ready to check`].filter(Boolean).join(" and ")}.{" "}
+          <Link href={`/memory?client=${client}`}>Open Decisions →</Link>
+        </p>
+      )}
       {alerts && !alerts.leads && !alerts.leads_stale && <p className="fine">Leads aren't compared yet: that takes 5 weeks of lead history.</p>}
       {alerts?.leads_stale && <p className="fine">Lead trends are paused until JobTread syncs again, so old data can't look like a drop in leads.</p>}
     </section>
