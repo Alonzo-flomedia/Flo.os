@@ -1,7 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import type { Client } from "@flo-os/contracts";
-import { invite, resendInvite, saveSettings } from "./actions";
+import { invite, resendInvite, saveSettings, sendTestAlert } from "./actions";
 
 const US_ZONES = [
   "America/New_York", "America/Chicago", "America/Denver", "America/Phoenix",
@@ -50,6 +50,17 @@ export function ResendInvite({ id }: { id: string }) {
       <button className="link" disabled={pending}>{pending ? "Sending…" : "Resend email"}</button>
       {state?.ok && <span className="ok"> {state.ok}</span>}
       {state?.error && <p className="err" style={{ margin: 0 }}>{state.error}</p>}
+    </form>
+  );
+}
+
+export function TestAlert() {
+  const [state, action, pending] = useActionState(sendTestAlert, undefined);
+  return (
+    <form action={action} className="row">
+      <button className="secondary" disabled={pending}>{pending ? "Sending…" : "Send test email"}</button>
+      {state?.ok && <span className="ok">{state.ok}</span>}
+      {state?.error && <span className="err">{state.error}</span>}
     </form>
   );
 }

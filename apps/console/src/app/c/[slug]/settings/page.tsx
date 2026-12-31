@@ -1,5 +1,5 @@
 import { canOperate, getClientContext, requireUser } from "@/lib/access";
-import { InviteForm, ResendInvite, SettingsForm } from "./forms";
+import { InviteForm, ResendInvite, SettingsForm, TestAlert } from "./forms";
 import { removeMember, revokeInvite } from "./actions";
 import { setMemberFinancials } from "../analytics/report-actions";
 
@@ -110,6 +110,14 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
           </>
         )}
       </section>
+
+      {isAdmin && (
+        <section className="card">
+          <h3>Problem emails</h3>
+          <p className="fine">FLO.OS emails Flo Media on mornings when a sync failed or data is out of date, for any client. Only Flo Media admins see this.</p>
+          <TestAlert />
+        </section>
+      )}
     </>
   );
 }

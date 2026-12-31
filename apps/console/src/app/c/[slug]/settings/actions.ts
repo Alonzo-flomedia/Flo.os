@@ -1,7 +1,9 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/access";
+import { alertEmailError } from "@/lib/alert-error";
 import { inviteEmailError } from "@/lib/invite-email";
+import { alertsConfigured, sendAlert } from "@/lib/send-alert";
 import { sendInviteEmail } from "@/lib/send-invite";
 
 export type FormState = { ok?: string; error?: string } | undefined;
@@ -50,6 +52,25 @@ export async function resendInvite(_: FormState, form: FormData): Promise<FormSt
   const failed = await sendInviteEmail(data.email);
   if (failed) return { error: inviteEmailError(failed.code, data.email) };
   return { ok: "Sent." };
+}
+
+/** Flo Media admins only. Goes to the address set in Vercel, never one from the browser. */
+export async function sendTestAlert(): Promise<FormState> {
+  const { supabase, user } = await requireUser();
+  const { data: admin } = await supabase.from("platform_admins").select("user_id").eq("user_id", user.id).maybeSingle();
+  if (!admin) return { error: "Only Flo Media admins can send a test email." };
+  if (!alertsConfigured()) return { error: "Problem emails aren't set up. Add ALERT_SMTP_USER and ALERT_SMTP_PASSWORD in Vercel, then redeploy." };
+  try {
+    await sendAlert({
+      subject: "FLO.OS: test email",
+      text: "This is a test from FLO.OS. Nothing is wrong.\n\nProblem emails can reach you. You'll get one only on mornings when something needs attention.\n",
+    });
+  } catch (e) {
+    const code = (e as { code?: string }).code;
+    console.error("test alert email failed:", code ?? "unknown");
+    return { error: alertEmailError(code) };
+  }
+  return { ok: "Sent. Check your inbox, and spam if it isn't there in a minute." };
 }
 
 export async function revokeInvite(form: FormData) {

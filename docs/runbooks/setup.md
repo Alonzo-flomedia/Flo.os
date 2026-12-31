@@ -93,4 +93,5 @@ database change hasn't been run, or the nightly checks broke.
    named "FLO.OS alerts".
 2. In Vercel (Production, Sensitive): `ALERT_SMTP_USER` = that address, `ALERT_SMTP_PASSWORD` = the app
    password. Optional: `ALERT_EMAIL_TO` to send it somewhere else. Then redeploy.
+3. In FLO.OS: any client → Settings → Problem emails → Send test email (Flo Media admins only).
 Without these the check still runs, and problems show on Overview only.
