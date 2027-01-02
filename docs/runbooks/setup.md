@@ -95,3 +95,10 @@ database change hasn't been run, or the nightly checks broke.
    password. Optional: `ALERT_EMAIL_TO` to send it somewhere else. Then redeploy.
 3. In FLO.OS: any client → Settings → Problem emails → Send test email (Flo Media admins only).
 Without these the check still runs, and problems show on Overview only.
+
+## Page builder
+1. Create an OpenRouter account, add credit, and create a key **with a monthly limit**.
+2. Add it in Vercel as `OPENROUTER_API_KEY` (Production, Sensitive), then redeploy.
+3. The client's site needs the page layout and `scripts/page-engine-info.mjs` (ADR 0012, decision 6).
+4. Website → Page builder → Settings: list the approved facts about the company and set the monthly cap.
+5. Pages are started by hand. Each one still needs a person to approve and publish it.

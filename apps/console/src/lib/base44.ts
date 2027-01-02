@@ -1,4 +1,5 @@
 import "server-only";
+import type { SiteInfo } from "./page-engine";
 
 // Base44 platform API (ADR 0008). A FLO.OS client is connected to one Base44 app with a personal
 // access token limited to that app. FLO.OS only calls this after a person approved the step.
@@ -127,14 +128,27 @@ export async function buildCheck(token: string, appId: string, fullBuild: boolea
   return r.exit_code === 0 ? null : (r.stdout + r.stderr).slice(-1500) || `build exited with ${r.exit_code}`;
 }
 
+/** What the site already has (cities, services, written pages, projects), from its own script. */
+export async function siteInfo(token: string, appId: string): Promise<SiteInfo> {
+  const r = await runCommand(token, appId, "test -f scripts/page-engine-info.mjs || exit 44; node scripts/page-engine-info.mjs", 60_000);
+  if (r.exit_code === 44) throw new Error("This website doesn't have the page design set yet.");
+  if (r.exit_code !== 0 || r.truncated) throw new Error("The website couldn't list its cities and pages. Try again.");
+  const s = JSON.parse(r.stdout) as SiteInfo;
+  if (s.version !== 1 || !/^https:\/\/[a-z0-9.-]+$/.test(s.origin) || !/^src\/data\/[A-Za-z0-9_-]+$/.test(s.dir)) {
+    throw new Error("The website's page design set is a version FLO.OS doesn't know.");
+  }
+  return s;
+}
+
 export const deploy =(token: string, appId: string, checkpointId: string) =>
   b44<{ checkpoint_id: string | null; deployed_at: string; share_url?: string | null; app_url: string | null }>(
     token, "POST", `/apps/${appId}/deploy`, { checkpoint_id: checkpointId });
 
 /** A single-use link that opens the editor's current version (unpublished changes included). */
-export async function previewLink(token: string, appId: string): Promise<string> {
+export async function previewLink(token: string, appId: string, path = "/"): Promise<string> {
   const r = await b44<{ preview_url: string; preview_token?: string | null }>(token, "GET", `/apps/${appId}/sandbox/preview-url`);
   const url = new URL(/^https?:\/\//.test(r.preview_url) ? r.preview_url : `https://${r.preview_url}`);
+  url.pathname = path;
   if (r.preview_token) url.searchParams.set("_preview_token", r.preview_token);
   return url.toString();
 }

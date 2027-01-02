@@ -16,7 +16,8 @@ export type SiteEditRow = {
 };
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : "Base44 step failed");
-const fullBuild = (path: string) => path.startsWith("scripts/") || path === "package.json" || path === "vite.config.js";
+// The full build also runs the site's own checks on generated pages and updates its page list.
+const fullBuild = (path: string) => path.startsWith("scripts/") || path.startsWith("src/data/localPages/") || path === "package.json" || path === "vite.config.js";
 
 export async function base44Token(connectionId: string) {
   const { data, error } = await schedulerDb().rpc("scheduler_base44_target", {

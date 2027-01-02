@@ -167,3 +167,8 @@ summary { cursor:pointer; }
 .voice { display:grid; gap:6px; justify-items:start; }
 .voice textarea { width:100%; resize:vertical; }
 @media (max-width: 640px) { .decision dl.facts { grid-template-columns:1fr; gap:0 0; } .decision dt { margin-top:6px; } }
+
+/* Page builder: the draft's text as it will read on the site */
+.page-text { max-width: 720px; }
+.page-text section { margin-top: 22px; }
+.page-text blockquote { border-left: 3px solid var(--accent); margin: 22px 0; padding-left: 14px; }

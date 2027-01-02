@@ -90,6 +90,15 @@ async function safeFetch(start: string, timeoutMs = 10_000) {
   throw new Error("Too many redirects");
 }
 
+/** The words on one public page, for checking that a quote is really there. */
+export async function pageText(url: string): Promise<string> {
+  const r = await safeFetch(url, 15_000);
+  if (r.status !== 200 || !r.body) return "";
+  const doc = parse(r.body);
+  doc.querySelectorAll("script, style, noscript, svg").forEach((n) => n.remove());
+  return doc.structuredText.replace(/\s+/g, " ");
+}
+
 // ---- helpers ---------------------------------------------------------------
 const sameSite = (a: string, b: string) => a.replace(/^www\./, "") === b.replace(/^www\./, "");
 
